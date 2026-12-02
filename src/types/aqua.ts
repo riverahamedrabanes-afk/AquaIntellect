@@ -1,0 +1,209 @@
+/**
+ * @file aqua.ts
+ * @description Core TypeScript domain models, enums, and configuration types
+ * for AquaIntellect — IoT-Based Rainwater Harvesting, Filtration, Monitoring,
+ * and Smart Water Distribution System for Quezon City University.
+ */
+
+export type ThemeMode = 'light' | 'dark';
+
+export type NavTab =
+  | 'dashboard'
+  | 'monitoring'
+  | 'distribution'
+  | 'forecast'
+  | 'settings';
+
+export type AppScreen =
+  | NavTab
+  | 'quality'
+  | 'harvesting'
+  | 'notifications'
+  | 'reports';
+
+export enum SensorStatus {
+  NORMAL = 'Normal',
+  WARNING = 'Warning',
+  CRITICAL = 'Critical',
+  OFFLINE = 'Offline',
+}
+
+export enum OperatingMode {
+  AUTOMATIC = 'Automatic',
+  MANUAL = 'Manual',
+  MAINTENANCE = 'Maintenance',
+}
+
+export type DataSourceMode = 'simulated' | 'live';
+
+export interface SensorReading {
+  id: string;
+  label: string;
+  value: number;
+  unit: string;
+  secondaryValue?: string;
+  status: SensorStatus;
+  minNormal: number;
+  maxNormal: number;
+  history: number[];
+  lastUpdated: string;
+  description: string;
+}
+
+export interface ESP32Health {
+  deviceId: string;
+  firmwareVersion: string;
+  connected: boolean;
+  wifiSignalDbm: number;
+  uptimeSeconds: number;
+  samplingIntervalSec: number;
+  lastHeartbeat: string;
+  endpointUrl: string;
+  activeSensors: number;
+  totalSensors: number;
+}
+
+export interface FiltrationStage {
+  id: string;
+  name: string;
+  stageNumber: number;
+  status: 'Active' | 'Backwashing' | 'Attention';
+  efficiencyPct: number;
+  flowRateLpm: number;
+  filterHealthPct: number;
+  notes: string;
+}
+
+export interface WaterQualityState {
+  rawPh: number;
+  rawTds: number;
+  rawTurbidity: number;
+  filteredPh: number;
+  filteredTds: number;
+  filteredTurbidity: number;
+  uvcActive: boolean;
+  uvcIntensityMwCm2: number;
+  uvcLampHoursRemaining: number;
+  filtrationStages: FiltrationStage[];
+  labVerificationStatus: 'Verified' | 'Pending' | 'Expired';
+  labVerifiedAt: string;
+  labVerifiedBy: string;
+  pnsdwCompliant: boolean;
+  potableDispenseLocked: boolean;
+  lockReason: string | null;
+}
+
+export interface DistributionAllocation {
+  toiletFlushing: number;
+  gardenIrrigation: number;
+  cleaning: number;
+  protectedReserve: number;
+}
+
+export interface ValveStatus {
+  id: string;
+  zone: string;
+  open: boolean;
+  flowLpm: number;
+  allocatedLiters: number;
+  status: 'Active' | 'Standby' | 'Protected' | 'Locked';
+}
+
+export interface HarvestingState {
+  rainDetected: boolean;
+  rainfallIntensityMmHr: number;
+  collectionActive: boolean;
+  firstFlushStatus: 'Standby' | 'Diverting' | 'Completed';
+  firstFlushDivertedLiters: number;
+  firstFlushTargetLiters: number;
+  pumpRunning: boolean;
+  pumpRpm: number;
+  intakeFlowLpm: number;
+  activeStageIndex: number; // 0..5 across workflow
+}
+
+export interface DailyForecastItem {
+  day: string;
+  dateLabel: string;
+  condition: 'Rainy' | 'Showers' | 'Thunderstorm' | 'Partly Cloudy' | 'Sunny';
+  rainfallMm: number;
+  rainProbabilityPct: number;
+  expectedCollectionLiters: number;
+  predictedDemandLiters: number;
+  projectedTankLiters: number;
+  tempC: number;
+}
+
+export interface PredictiveInsight {
+  id: string;
+  severity: 'info' | 'warning' | 'action';
+  title: string;
+  detail: string;
+  recommendedAction?: string;
+}
+
+export type AlertCategory =
+  | 'Critical Alerts'
+  | 'Water Quality Alerts'
+  | 'Low Water Level'
+  | 'Sensor Disconnection'
+  | 'Pump Failure'
+  | 'Filtration System Alerts'
+  | 'Rainfall Notifications'
+  | 'Distribution Completed';
+
+export interface AquaNotification {
+  id: string;
+  category: AlertCategory;
+  severity: 'critical' | 'warning' | 'info' | 'success';
+  title: string;
+  message: string;
+  timestamp: string;
+  read: boolean;
+}
+
+export interface WeeklyConsumptionPoint {
+  day: string;
+  consumedLiters: number;
+  harvestedLiters: number;
+  potableLiters: number;
+  nonPotableLiters: number;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  timestamp: string;
+  actor: string;
+  action: string;
+  details: string;
+  category: 'Distribution' | 'Quality' | 'Hardware' | 'Settings' | 'Alert';
+}
+
+export interface CampusUser {
+  id: string;
+  name: string;
+  role: 'System Administrator' | 'Lab Technician' | 'Facility Operator';
+  department: string;
+  active: boolean;
+  lastActive: string;
+}
+
+export interface TankConfig {
+  maxCapacityLiters: number;
+  currentVolumeLiters: number;
+  lowWaterThresholdPct: number;
+  criticalWaterThresholdPct: number;
+  minProtectedReservePct: number;
+  totalCollectedLiters: number;
+  potableReserveLiters: number;
+  nonPotableReserveLiters: number;
+  dailyConsumptionLiters: number;
+}
+
+export interface AlertPreferences {
+  pushEnabled: boolean;
+  lowWaterPush: boolean;
+  waterQualityAlerts: boolean;
+  rainfallAlerts: boolean;
+  sensorDisconnectAlerts: boolean;
+}

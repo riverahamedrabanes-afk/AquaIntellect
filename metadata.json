@@ -1,0 +1,8 @@
+{
+  "name": "AquaIntellect",
+  "description": "IoT-Based Rainwater Harvesting, Filtration, Monitoring, and Smart Water Distribution System for Quezon City University.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
