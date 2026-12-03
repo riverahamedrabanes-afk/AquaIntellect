@@ -14,11 +14,11 @@ import {
   Printer,
 } from 'lucide-react';
 import { useAqua } from '../../context/AquaContext';
+import { AllocationDonutChart } from '../common/Charts';
 import {
-  AllocationDonutChart,
-  SimpleBarChart,
-  WeeklyAnalyticsChart,
-} from '../common/Charts';
+  InteractiveTelemetryChart,
+  RechartsBarWidget,
+} from '../common/InteractiveTelemetryChart';
 
 type DateRangeKey = '7d' | '30d' | 'semester';
 type HistoryTab = 'distribution' | 'quality' | 'rainfall';
@@ -193,7 +193,16 @@ export const ReportsScreen: React.FC = () => {
         </div>
       </section>
 
-      {/* Charts Grid */}
+      {/* Primary Interactive Recharts Analytics Explorer */}
+      <InteractiveTelemetryChart
+        title="Consumption & Water Quality Analytics"
+        subtitle="Filter Daily, Weekly, or Monthly · Pinch, drag, or scrub to zoom into specific periods"
+        defaultTimeframe="weekly"
+        defaultMetricGroup="consumption"
+        height={310}
+      />
+
+      {/* Secondary Recharts Breakdowns */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <section className="rounded-2xl bg-white dark:bg-[#0B2235] border border-slate-200/80 dark:border-[#1B3A54] p-5 shadow-[0_6px_20px_rgba(7,59,92,0.04)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.3)]">
           <h2 className="font-display text-base font-semibold text-[#102A43] dark:text-[#F0F7FC] mb-1">
@@ -202,7 +211,7 @@ export const ReportsScreen: React.FC = () => {
           <p className="text-xs text-slate-500 dark:text-[#94B8D0] mb-3">
             Harvested roof intake per day (Liters)
           </p>
-          <SimpleBarChart items={dailyCollectionBars} unit="L" />
+          <RechartsBarWidget items={dailyCollectionBars} unit="L" barColor="#00B4D8" />
         </section>
 
         <section className="rounded-2xl bg-white dark:bg-[#0B2235] border border-slate-200/80 dark:border-[#1B3A54] p-5 shadow-[0_6px_20px_rgba(7,59,92,0.04)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.3)]">
@@ -212,20 +221,10 @@ export const ReportsScreen: React.FC = () => {
           <p className="text-xs text-slate-500 dark:text-[#94B8D0] mb-3">
             Municipal supply offset across QCU buildings (Liters)
           </p>
-          <SimpleBarChart items={monthlySavings} unit="L" />
+          <RechartsBarWidget items={monthlySavings} unit="L" barColor="#10B981" />
         </section>
 
-        <section className="rounded-2xl bg-white dark:bg-[#0B2235] border border-slate-200/80 dark:border-[#1B3A54] p-5 shadow-[0_6px_20px_rgba(7,59,92,0.04)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.3)]">
-          <h2 className="font-display text-base font-semibold text-[#102A43] dark:text-[#F0F7FC] mb-1">
-            Weekly Consumption vs. Collection
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-[#94B8D0] mb-3">
-            Comparative daily throughput
-          </p>
-          <WeeklyAnalyticsChart data={weeklyAnalytics} />
-        </section>
-
-        <section className="rounded-2xl bg-white dark:bg-[#0B2235] border border-slate-200/80 dark:border-[#1B3A54] p-5 shadow-[0_6px_20px_rgba(7,59,92,0.04)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.3)]">
+        <section className="lg:col-span-2 rounded-2xl bg-white dark:bg-[#0B2235] border border-slate-200/80 dark:border-[#1B3A54] p-5 shadow-[0_6px_20px_rgba(7,59,92,0.04)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.3)]">
           <h2 className="font-display text-base font-semibold text-[#102A43] dark:text-[#F0F7FC] mb-1">
             Distribution History Share
           </h2>

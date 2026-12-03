@@ -200,10 +200,34 @@ export interface TankConfig {
   dailyConsumptionLiters: number;
 }
 
+export type TimeframeView = 'daily' | 'weekly' | 'monthly';
+
+export type AnalyticsMetricGroup = 'consumption' | 'quality';
+
+export interface AlertCategoryConfig {
+  enabled: boolean;
+}
+
 export interface AlertPreferences {
   pushEnabled: boolean;
   lowWaterPush: boolean;
   waterQualityAlerts: boolean;
   rainfallAlerts: boolean;
   sensorDisconnectAlerts: boolean;
+  pumpFailureAlerts: boolean;
+  filtrationAlerts: boolean;
+  distributionAlerts: boolean;
+  thresholds: {
+    lowWaterWarningPct: number;
+    lowWaterCriticalPct: number;
+    sensorOfflineSec: number;
+    minPh: number;
+    maxPh: number;
+    maxTdsPpm: number;
+    maxTurbidityNtu: number;
+    minPumpFlowLpm: number;
+    minFilterHealthPct: number;
+    minRainfallMmHr: number;
+  };
 }
+

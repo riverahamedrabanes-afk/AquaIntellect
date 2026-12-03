@@ -20,7 +20,10 @@ import {
 } from 'lucide-react';
 import { useAqua } from '../../context/AquaContext';
 import { SensorStatus } from '../../types/aqua';
-import { SparklineChart } from '../common/Charts';
+import {
+  InteractiveTelemetryChart,
+  RechartsSparkline,
+} from '../common/InteractiveTelemetryChart';
 import { SkeletonCard } from '../common/SkeletonCard';
 import { StatusBadge } from '../common/StatusBadge';
 
@@ -194,6 +197,15 @@ export const MonitoringScreen: React.FC = () => {
         </div>
       </section>
 
+      {/* Interactive Recharts Multi-Timeframe Explorer */}
+      <InteractiveTelemetryChart
+        title="Sensor & Consumption Trend Explorer"
+        subtitle="Switch Daily, Weekly, or Monthly views · Pinch or drag brush to zoom"
+        defaultTimeframe="daily"
+        defaultMetricGroup="quality"
+        height={280}
+      />
+
       {/* Individual Sensor Cards Grid */}
       {isRefreshing ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -254,13 +266,13 @@ export const MonitoringScreen: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Real-time Sparkline */}
+                {/* Real-time Recharts Sparkline */}
                 <div className="mt-4">
-                  <SparklineChart
+                  <RechartsSparkline
                     data={sensor.history}
                     unit={sensor.unit}
                     strokeColor={strokeColor}
-                    height={56}
+                    height={60}
                   />
                 </div>
 

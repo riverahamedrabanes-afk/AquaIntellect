@@ -35,6 +35,7 @@ import {
   fetchESP32Telemetry,
   sendAllocationCommand,
 } from '../services/iotService';
+import { notificationService } from '../services/notificationService';
 
 interface ToastBanner {
   id: string;
@@ -115,6 +116,8 @@ interface AquaContextValue {
   dismissToast: () => void;
   alertPreferences: AlertPreferences;
   updateAlertPreferences: (partial: Partial<AlertPreferences>) => void;
+  updateAlertThresholds: (partial: Partial<AlertPreferences['thresholds']>) => void;
+  requestPushPermission: () => Promise<NotificationPermission | 'unsupported'>;
 
   // Admin & Audit
   users: CampusUser[];
@@ -462,17 +465,55 @@ export const AquaProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const [notifications, setNotifications] = useState<AquaNotification[]>(INITIAL_NOTIFICATIONS);
   const [activeToast, setActiveToast] = useState<ToastBanner | null>(null);
-  const [alertPreferences, setAlertPreferences] = useState<AlertPreferences>({
-    pushEnabled: true,
-    lowWaterPush: true,
-    waterQualityAlerts: true,
-    rainfallAlerts: true,
-    sensorDisconnectAlerts: true,
+  const [alertPreferences, setAlertPreferences] = useState<AlertPreferences>(() => {
+    const defaults: AlertPreferences = {
+      pushEnabled: true,
+      lowWaterPush: true,
+      waterQualityAlerts: true,
+      rainfallAlerts: true,
+      sensorDisconnectAlerts: true,
+      pumpFailureAlerts: true,
+      filtrationAlerts: true,
+      distributionAlerts: true,
+      thresholds: {
+        lowWaterWarningPct: 25,
+        lowWaterCriticalPct: 15,
+        sensorOfflineSec: 12,
+        minPh: 6.5,
+        maxPh: 8.5,
+        maxTdsPpm: 500,
+        maxTurbidityNtu: 5.0,
+        minPumpFlowLpm: 3.0,
+        minFilterHealthPct: 75,
+        minRainfallMmHr: 2.0,
+      },
+    };
+    try {
+      const saved = localStorage.getItem('aquaintellect-alert-prefs');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return {
+          ...defaults,
+          ...parsed,
+          thresholds: { ...defaults.thresholds, ...(parsed.thresholds ?? {}) },
+        };
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return defaults;
   });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('aquaintellect-alert-prefs', JSON.stringify(alertPreferences));
+    } catch {
+      // ignore storage errors
+    }
+  }, [alertPreferences]);
 
   const [users, setUsers] = useState<CampusUser[]>(INITIAL_USERS);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(INITIAL_AUDIT_LOGS);
-  const [lowWaterAlertSent, setLowWaterAlertSent] = useState(false);
 
   const addAuditLog = useCallback(
     (action: string, details: string, category: AuditLogEntry['category']) => {
@@ -521,21 +562,33 @@ export const AquaProvider: React.FC<{ children: React.ReactNode }> = ({ children
           message,
           severity,
         });
-
-        // Trigger native Web Notification if user granted browser permission
-        if (typeof window !== 'undefined' && 'Notification' in window) {
-          if (window.Notification.permission === 'granted') {
-            try {
-              new window.Notification(`AquaIntellect: ${title}`, { body: message });
-            } catch {
-              // ignore iframe notification block
-            }
-          }
-        }
+        notificationService.dispatchBrowserPush(title, message, true);
       }
     },
     [alertPreferences.pushEnabled]
   );
+
+  // Subscribe to NotificationManagementService threshold events
+  useEffect(() => {
+    const unsubscribe = notificationService.subscribe((payload) => {
+      pushAlert(payload.category, payload.severity, payload.title, payload.message);
+    });
+    return unsubscribe;
+  }, [pushAlert]);
+
+  // Evaluate live telemetry & thresholds continuously when state updates
+  useEffect(() => {
+    notificationService.evaluateSnapshot(
+      {
+        tank,
+        sensors,
+        esp32,
+        harvesting,
+        filtrationStages: quality.filtrationStages,
+      },
+      alertPreferences
+    );
+  }, [tank, sensors, esp32, harvesting, quality.filtrationStages, alertPreferences]);
 
   // Auto-dismiss toast after 6 seconds
   useEffect(() => {
@@ -599,29 +652,10 @@ export const AquaProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setEsp32(res.esp32);
 
         setTank((prev) => {
-          const pct = (res.tankVolumeLiters / prev.maxCapacityLiters) * 100;
           const protectedVol = Math.round(
             res.tankVolumeLiters * (allocation.protectedReserve / 100)
           );
           const nonPotableVol = Math.max(0, res.tankVolumeLiters - protectedVol);
-
-          if (
-            pct <= prev.lowWaterThresholdPct &&
-            !lowWaterAlertSent &&
-            alertPreferences.lowWaterPush
-          ) {
-            setLowWaterAlertSent(true);
-            pushAlert(
-              'Low Water Level',
-              pct <= prev.criticalWaterThresholdPct ? 'critical' : 'warning',
-              'Low Tank Reserve Alert',
-              `Main rainwater tank dropped to ${res.tankVolumeLiters.toLocaleString()} L (${Math.round(
-                pct
-              )}%). Non-essential irrigation throttled to preserve campus reserve.`
-            );
-          } else if (pct > prev.lowWaterThresholdPct + 5 && lowWaterAlertSent) {
-            setLowWaterAlertSent(false);
-          }
 
           return {
             ...prev,
@@ -660,14 +694,11 @@ export const AquaProvider: React.FC<{ children: React.ReactNode }> = ({ children
     },
     [
       allocation.protectedReserve,
-      alertPreferences.lowWaterPush,
       computeQualityLock,
       dataSourceMode,
       esp32,
       harvesting.pumpRunning,
       harvesting.rainDetected,
-      lowWaterAlertSent,
-      pushAlert,
       sensors,
       tank,
     ]
@@ -835,14 +866,23 @@ export const AquaProvider: React.FC<{ children: React.ReactNode }> = ({ children
         'Distribution'
       );
 
-      pushAlert(
-        'Distribution Completed',
-        'success',
-        'Distribution Allocation Applied',
-        `Updated valve zones: ${next.toiletFlushing}% Flushing, ${next.gardenIrrigation}% Irrigation, ${next.cleaning}% Cleaning, ${next.protectedReserve}% Reserve.`
-      );
+      if (alertPreferences.distributionAlerts) {
+        pushAlert(
+          'Distribution Completed',
+          'success',
+          'Distribution Allocation Applied',
+          `Updated valve zones: ${next.toiletFlushing}% Flushing, ${next.gardenIrrigation}% Irrigation, ${next.cleaning}% Cleaning, ${next.protectedReserve}% Reserve.`
+        );
+      }
     },
-    [addAuditLog, dataSourceMode, esp32.endpointUrl, pushAlert, tank.currentVolumeLiters]
+    [
+      addAuditLog,
+      alertPreferences.distributionAlerts,
+      dataSourceMode,
+      esp32.endpointUrl,
+      pushAlert,
+      tank.currentVolumeLiters,
+    ]
   );
 
   const valves: ValveStatus[] = useMemo(() => {
@@ -1058,7 +1098,9 @@ export const AquaProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const simulateLowWaterEvent = useCallback(() => {
-    const lowLiters = Math.round(tank.maxCapacityLiters * 0.18); // 18% triggers low-water push
+    const lowLiters = Math.round(tank.maxCapacityLiters * 0.14); // 14% triggers <15% critical push
+    notificationService.clearBreach('tank-critical');
+    notificationService.clearBreach('tank-warning');
     setTank((prev) => ({
       ...prev,
       currentVolumeLiters: lowLiters,
@@ -1070,27 +1112,22 @@ export const AquaProvider: React.FC<{ children: React.ReactNode }> = ({ children
       waterLevel: {
         ...prev.waterLevel,
         value: lowLiters,
-        secondaryValue: '18% Capacity',
+        secondaryValue: '14% Capacity',
         status: SensorStatus.CRITICAL,
         history: [...prev.waterLevel.history.slice(-11), lowLiters],
       },
     }));
-    setLowWaterAlertSent(true);
-    pushAlert(
-      'Low Water Level',
-      'critical',
-      'Low Water Level Alert (18% Remaining)',
-      `QCU Main Tank fell to ${lowLiters.toLocaleString()} L (${lowLiters}/${tank.maxCapacityLiters} L). Garden irrigation automatically paused to protect critical campus reserve.`
-    );
     addAuditLog(
       'Low Water Level Threshold Crossed',
-      `Tank volume fell to ${lowLiters} L (18%). Automated conservation active.`,
+      `Tank volume fell to ${lowLiters} L (14%). Automated conservation active.`,
       'Alert'
     );
-  }, [addAuditLog, allocation.protectedReserve, pushAlert, tank.maxCapacityLiters]);
+  }, [addAuditLog, allocation.protectedReserve, tank.maxCapacityLiters]);
 
   const restoreTankNormalLevel = useCallback(() => {
     const normalLiters = Math.round(tank.maxCapacityLiters * 0.75);
+    notificationService.clearBreach('tank-critical');
+    notificationService.clearBreach('tank-warning');
     setTank((prev) => ({
       ...prev,
       currentVolumeLiters: normalLiters,
@@ -1107,7 +1144,6 @@ export const AquaProvider: React.FC<{ children: React.ReactNode }> = ({ children
         history: [...prev.waterLevel.history.slice(-11), normalLiters],
       },
     }));
-    setLowWaterAlertSent(false);
     pushAlert(
       'Rainfall Notifications',
       'success',
@@ -1118,6 +1154,38 @@ export const AquaProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const updateAlertPreferences = useCallback((partial: Partial<AlertPreferences>) => {
     setAlertPreferences((prev) => ({ ...prev, ...partial }));
+  }, []);
+
+  const updateAlertThresholds = useCallback(
+    (partial: Partial<AlertPreferences['thresholds']>) => {
+      setAlertPreferences((prev) => ({
+        ...prev,
+        thresholds: { ...prev.thresholds, ...partial },
+      }));
+      if (
+        partial.lowWaterWarningPct !== undefined ||
+        partial.lowWaterCriticalPct !== undefined
+      ) {
+        setTank((prev) => ({
+          ...prev,
+          lowWaterThresholdPct: partial.lowWaterWarningPct ?? prev.lowWaterThresholdPct,
+          criticalWaterThresholdPct:
+            partial.lowWaterCriticalPct ?? prev.criticalWaterThresholdPct,
+        }));
+      }
+      // Reset active breach memory so new threshold takes effect immediately
+      notificationService.clearBreach('tank-critical');
+      notificationService.clearBreach('tank-warning');
+      notificationService.clearBreach('quality-ph');
+      notificationService.clearBreach('quality-tds');
+      notificationService.clearBreach('quality-turbidity');
+      notificationService.clearBreach('pump-low-flow');
+    },
+    []
+  );
+
+  const requestPushPermission = useCallback(() => {
+    return notificationService.requestPushPermission();
   }, []);
 
   const addCampusUser = useCallback(
@@ -1205,6 +1273,8 @@ export const AquaProvider: React.FC<{ children: React.ReactNode }> = ({ children
     dismissToast: () => setActiveToast(null),
     alertPreferences,
     updateAlertPreferences,
+    updateAlertThresholds,
+    requestPushPermission,
     users,
     addCampusUser,
     toggleCampusUserActive,
