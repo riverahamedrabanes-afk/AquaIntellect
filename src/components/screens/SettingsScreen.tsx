@@ -1,24 +1,23 @@
 /**
  * @file SettingsScreen.tsx
- * @description Mobile-first System Settings screen for AquaIntellect.
- * Includes Appearance & Theme switching, Operating Mode, Tank Capacity &
- * Reserve limits, Sensor Operating Ranges, and a full Notification Management
- * interface to toggle alert categories and customize threshold values.
+ * @description Clean, mobile-first System Settings screen for AquaIntellect.
+ * Provides Appearance & Theme switching, Operating Mode, a clean link to the
+ * dedicated Notification Settings screen, Tank Capacity & Reserve settings,
+ * Water Quality Standards reference, and optional PWA app install.
  */
 
 import React, { useState } from 'react';
 import {
   Bell,
-  BellRing,
-  Cpu,
+  ChevronRight,
   Database,
   Moon,
-  Sliders,
+  ShieldCheck,
   Sun,
 } from 'lucide-react';
 import { useAqua } from '../../context/AquaContext';
-import { AlertPreferences, OperatingMode } from '../../types/aqua';
-import { StatusBadge } from '../common/StatusBadge';
+import { OperatingMode } from '../../types/aqua';
+import { PWAInstallButton } from '../common/PWAInstallButton';
 
 export const SettingsScreen: React.FC = () => {
   const {
@@ -27,25 +26,15 @@ export const SettingsScreen: React.FC = () => {
     tank,
     updateTankSettings,
     sensors,
-    updateSensorThresholds,
-    dataSourceMode,
-    setDataSourceMode,
     operatingMode,
     setOperatingMode,
     alertPreferences,
     updateAlertPreferences,
-    updateAlertThresholds,
-    requestPushPermission,
+    setActiveScreen,
   } = useAqua();
 
   const [tankMaxInput, setTankMaxInput] = useState(String(tank.maxCapacityLiters));
   const [minReserveInput, setMinReserveInput] = useState(String(tank.minProtectedReservePct));
-
-  const [thresholdDraft, setThresholdDraft] = useState(alertPreferences.thresholds);
-  const [pushPerm, setPushPerm] = useState<string>(() => {
-    if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
-    return window.Notification.permission;
-  });
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
 
   const showToastFeedback = (msg: string) => {
@@ -64,263 +53,24 @@ export const SettingsScreen: React.FC = () => {
     showToastFeedback('Tank capacity and reserve limits saved.');
   };
 
-  const handleSaveThresholds = (e: React.FormEvent) => {
-    e.preventDefault();
-    updateAlertThresholds({
-      lowWaterCriticalPct: Math.min(40, Math.max(5, Number(thresholdDraft.lowWaterCriticalPct) || 15)),
-      lowWaterWarningPct: Math.min(60, Math.max(10, Number(thresholdDraft.lowWaterWarningPct) || 25)),
-      sensorOfflineSec: Math.max(4, Number(thresholdDraft.sensorOfflineSec) || 12),
-      minPh: Number(thresholdDraft.minPh) || 6.5,
-      maxPh: Number(thresholdDraft.maxPh) || 8.5,
-      maxTdsPpm: Math.max(50, Number(thresholdDraft.maxTdsPpm) || 500),
-      maxTurbidityNtu: Math.max(0.5, Number(thresholdDraft.maxTurbidityNtu) || 5.0),
-      minPumpFlowLpm: Math.max(0.5, Number(thresholdDraft.minPumpFlowLpm) || 3.0),
-      minFilterHealthPct: Math.min(95, Math.max(30, Number(thresholdDraft.minFilterHealthPct) || 75)),
-      minRainfallMmHr: Math.max(0.5, Number(thresholdDraft.minRainfallMmHr) || 2.0),
-    });
-    showToastFeedback('Custom notification thresholds updated.');
-  };
-
-  const handleEnableBrowserPush = async () => {
-    const res = await requestPushPermission();
-    setPushPerm(res);
-    if (res === 'granted') {
-      updateAlertPreferences({ pushEnabled: true });
-      showToastFeedback('Local browser push notifications enabled.');
-    }
-  };
-
-  const alertCategories: {
-    key: keyof Omit<AlertPreferences, 'pushEnabled' | 'thresholds'>;
-    label: string;
-    detail: string;
-    thresholdControl?: React.ReactNode;
-  }[] = [
-    {
-      key: 'lowWaterPush',
-      label: 'Low Water Level Alerts',
-      detail: 'Triggers when storage drops below warning or critical tank %',
-      thresholdControl: (
-        <div className="grid grid-cols-2 gap-2 mt-2">
-          <div>
-            <label className="block text-[11px] text-slate-500 dark:text-[#94B8D0]">
-              Warning (%)
-            </label>
-            <input
-              type="number"
-              min={10}
-              max={60}
-              value={thresholdDraft.lowWaterWarningPct}
-              onChange={(e) =>
-                setThresholdDraft((p) => ({
-                  ...p,
-                  lowWaterWarningPct: Number(e.target.value),
-                }))
-              }
-              className="mt-1 w-full min-h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#0B2235] border border-slate-200 dark:border-[#1B3A54] font-mono-nums text-xs"
-            />
-          </div>
-          <div>
-            <label className="block text-[11px] text-slate-500 dark:text-[#94B8D0]">
-              Critical (%)
-            </label>
-            <input
-              type="number"
-              min={5}
-              max={40}
-              value={thresholdDraft.lowWaterCriticalPct}
-              onChange={(e) =>
-                setThresholdDraft((p) => ({
-                  ...p,
-                  lowWaterCriticalPct: Number(e.target.value),
-                }))
-              }
-              className="mt-1 w-full min-h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#0B2235] border border-slate-200 dark:border-[#1B3A54] font-mono-nums text-xs"
-            />
-          </div>
-        </div>
-      ),
-    },
-    {
-      key: 'sensorDisconnectAlerts',
-      label: 'Sensor Disconnection',
-      detail: 'Triggers if ESP32 or a sensor stops reporting within timeout',
-      thresholdControl: (
-        <div className="mt-2 max-w-[180px]">
-          <label className="block text-[11px] text-slate-500 dark:text-[#94B8D0]">
-            Offline Timeout (sec)
-          </label>
-          <input
-            type="number"
-            min={4}
-            max={120}
-            value={thresholdDraft.sensorOfflineSec}
-            onChange={(e) =>
-              setThresholdDraft((p) => ({
-                ...p,
-                sensorOfflineSec: Number(e.target.value),
-              }))
-            }
-            className="mt-1 w-full min-h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#0B2235] border border-slate-200 dark:border-[#1B3A54] font-mono-nums text-xs"
-          />
-        </div>
-      ),
-    },
-    {
-      key: 'waterQualityAlerts',
-      label: 'Water Quality Thresholds',
-      detail: 'Triggers when filtered pH, TDS, or turbidity exceed limits',
-      thresholdControl: (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2">
-          <div>
-            <label className="block text-[11px] text-slate-500 dark:text-[#94B8D0]">
-              Min pH
-            </label>
-            <input
-              type="number"
-              step="0.1"
-              value={thresholdDraft.minPh}
-              onChange={(e) =>
-                setThresholdDraft((p) => ({ ...p, minPh: Number(e.target.value) }))
-              }
-              className="mt-1 w-full min-h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#0B2235] border border-slate-200 dark:border-[#1B3A54] font-mono-nums text-xs"
-            />
-          </div>
-          <div>
-            <label className="block text-[11px] text-slate-500 dark:text-[#94B8D0]">
-              Max pH
-            </label>
-            <input
-              type="number"
-              step="0.1"
-              value={thresholdDraft.maxPh}
-              onChange={(e) =>
-                setThresholdDraft((p) => ({ ...p, maxPh: Number(e.target.value) }))
-              }
-              className="mt-1 w-full min-h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#0B2235] border border-slate-200 dark:border-[#1B3A54] font-mono-nums text-xs"
-            />
-          </div>
-          <div>
-            <label className="block text-[11px] text-slate-500 dark:text-[#94B8D0]">
-              Max TDS (ppm)
-            </label>
-            <input
-              type="number"
-              value={thresholdDraft.maxTdsPpm}
-              onChange={(e) =>
-                setThresholdDraft((p) => ({ ...p, maxTdsPpm: Number(e.target.value) }))
-              }
-              className="mt-1 w-full min-h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#0B2235] border border-slate-200 dark:border-[#1B3A54] font-mono-nums text-xs"
-            />
-          </div>
-          <div>
-            <label className="block text-[11px] text-slate-500 dark:text-[#94B8D0]">
-              Max NTU
-            </label>
-            <input
-              type="number"
-              step="0.5"
-              value={thresholdDraft.maxTurbidityNtu}
-              onChange={(e) =>
-                setThresholdDraft((p) => ({
-                  ...p,
-                  maxTurbidityNtu: Number(e.target.value),
-                }))
-              }
-              className="mt-1 w-full min-h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#0B2235] border border-slate-200 dark:border-[#1B3A54] font-mono-nums text-xs"
-            />
-          </div>
-        </div>
-      ),
-    },
-    {
-      key: 'pumpFailureAlerts',
-      label: 'Pump & Low-Flow Alerts',
-      detail: 'Triggers when active pump line flow falls below minimum',
-      thresholdControl: (
-        <div className="mt-2 max-w-[180px]">
-          <label className="block text-[11px] text-slate-500 dark:text-[#94B8D0]">
-            Min Flow (L/min)
-          </label>
-          <input
-            type="number"
-            step="0.5"
-            value={thresholdDraft.minPumpFlowLpm}
-            onChange={(e) =>
-              setThresholdDraft((p) => ({
-                ...p,
-                minPumpFlowLpm: Number(e.target.value),
-              }))
-            }
-            className="mt-1 w-full min-h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#0B2235] border border-slate-200 dark:border-[#1B3A54] font-mono-nums text-xs"
-          />
-        </div>
-      ),
-    },
-    {
-      key: 'filtrationAlerts',
-      label: 'Filtration Maintenance Alerts',
-      detail: 'Triggers when filter cartridge media health drops below limit',
-      thresholdControl: (
-        <div className="mt-2 max-w-[180px]">
-          <label className="block text-[11px] text-slate-500 dark:text-[#94B8D0]">
-            Min Media Health (%)
-          </label>
-          <input
-            type="number"
-            min={30}
-            max={95}
-            value={thresholdDraft.minFilterHealthPct}
-            onChange={(e) =>
-              setThresholdDraft((p) => ({
-                ...p,
-                minFilterHealthPct: Number(e.target.value),
-              }))
-            }
-            className="mt-1 w-full min-h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#0B2235] border border-slate-200 dark:border-[#1B3A54] font-mono-nums text-xs"
-          />
-        </div>
-      ),
-    },
-    {
-      key: 'rainfallAlerts',
-      label: 'Rainfall Detection Alerts',
-      detail: 'Triggers when incoming roof catchment intensity meets rate',
-      thresholdControl: (
-        <div className="mt-2 max-w-[180px]">
-          <label className="block text-[11px] text-slate-500 dark:text-[#94B8D0]">
-            Min Intensity (mm/hr)
-          </label>
-          <input
-            type="number"
-            step="0.5"
-            value={thresholdDraft.minRainfallMmHr}
-            onChange={(e) =>
-              setThresholdDraft((p) => ({
-                ...p,
-                minRainfallMmHr: Number(e.target.value),
-              }))
-            }
-            className="mt-1 w-full min-h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#0B2235] border border-slate-200 dark:border-[#1B3A54] font-mono-nums text-xs"
-          />
-        </div>
-      ),
-    },
-    {
-      key: 'distributionAlerts',
-      label: 'Distribution Cycle Completed',
-      detail: 'Notifies when scheduled or manual valve allocations are applied',
-    },
-  ];
+  const enabledAlertCount = [
+    alertPreferences.lowWaterPush,
+    alertPreferences.waterQualityAlerts,
+    alertPreferences.sensorDisconnectAlerts,
+    alertPreferences.pumpFailureAlerts,
+    alertPreferences.filtrationAlerts,
+    alertPreferences.rainfallAlerts,
+    alertPreferences.distributionAlerts,
+  ].filter(Boolean).length;
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="font-display text-2xl font-bold text-[#073B5C] dark:text-[#F0F7FC]">
-          System Settings
+          Settings
         </h1>
         <p className="text-sm text-slate-600 dark:text-[#94B8D0] mt-0.5">
-          Configure appearance, operating mode, tank reserves, and notification thresholds.
+          Manage appearance, operating mode, alerts, and storage tank limits.
         </p>
       </div>
 
@@ -337,7 +87,7 @@ export const SettingsScreen: React.FC = () => {
             Appearance &amp; Theme
           </h2>
           <p className="text-xs text-slate-500 dark:text-[#94B8D0] mt-0.5">
-            Switch between Soft Blue-White Daylight and Deep Space-Blue Dark Mode.
+            Switch between Daylight Mode and Deep Space Dark Mode.
           </p>
 
           <div className="mt-4 grid grid-cols-2 gap-3">
@@ -389,7 +139,7 @@ export const SettingsScreen: React.FC = () => {
               System Operating Mode
             </h2>
             <p className="text-xs text-slate-500 dark:text-[#94B8D0] mt-0.5">
-              Control automated harvesting and valve scheduling behavior.
+              Select automated harvesting and distribution valve mode.
             </p>
             <div className="mt-4 grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#F4F9FC] dark:bg-[#061B2B] border border-slate-200/70 dark:border-[#1B3A54]">
               {[OperatingMode.AUTOMATIC, OperatingMode.MANUAL, OperatingMode.MAINTENANCE].map(
@@ -398,7 +148,7 @@ export const SettingsScreen: React.FC = () => {
                     key={mode}
                     type="button"
                     onClick={() => setOperatingMode(mode)}
-                    className={`min-h-[38px] px-2 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    className={`min-h-[40px] px-2 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                       operatingMode === mode
                         ? 'bg-[#073B5C] text-white dark:bg-[#00B4D8] dark:text-[#061B2B]'
                         : 'text-slate-600 dark:text-[#94B8D0]'
@@ -411,132 +161,60 @@ export const SettingsScreen: React.FC = () => {
             </div>
           </div>
 
-          <div className="pt-3 border-t border-slate-100 dark:border-[#16344D] flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Cpu className="w-4 h-4 text-[#00B4D8]" />
-              <span className="text-xs font-medium text-slate-600 dark:text-[#94B8D0]">
-                Telemetry Source
-              </span>
-            </div>
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-[#F4F9FC] dark:bg-[#061B2B] border border-slate-200/70 dark:border-[#1B3A54]">
-              <button
-                type="button"
-                onClick={() => setDataSourceMode('simulated')}
-                className={`min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-semibold ${
-                  dataSourceMode === 'simulated'
-                    ? 'bg-[#073B5C] text-white dark:bg-[#00B4D8] dark:text-[#061B2B]'
-                    : 'text-slate-600 dark:text-[#94B8D0]'
-                }`}
-              >
-                Demo Data
-              </button>
-              <button
-                type="button"
-                onClick={() => setDataSourceMode('live')}
-                className={`min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-semibold ${
-                  dataSourceMode === 'live'
-                    ? 'bg-[#073B5C] text-white dark:bg-[#00B4D8] dark:text-[#061B2B]'
-                    : 'text-slate-600 dark:text-[#94B8D0]'
-                }`}
-              >
-                Live Hardware
-              </button>
-            </div>
+          <div className="pt-2 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] text-slate-500 dark:text-[#94B8D0]">
+              Active Mode: <strong className="text-[#102A43] dark:text-[#F0F7FC]">{operatingMode}</strong>
+            </span>
+            <PWAInstallButton />
           </div>
         </section>
       </div>
 
-      {/* Notification Management & Custom Thresholds */}
+      {/* Notifications & Alert Triggers Shortcut Card */}
       <section className="rounded-2xl bg-white dark:bg-[#0B2235] border border-slate-200/80 dark:border-[#1B3A54] p-5 shadow-[0_6px_20px_rgba(7,59,92,0.04)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.3)]">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-[#16344D]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-xl bg-[#00B4D8]/12 dark:bg-[#48CAE4]/15 text-[#073B5C] dark:text-[#48CAE4] flex items-center justify-center shrink-0">
               <Bell className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="font-display text-base sm:text-lg font-semibold text-[#102A43] dark:text-[#F0F7FC]">
-                Notification Management &amp; Thresholds
+              <h2 className="font-display text-base font-semibold text-[#102A43] dark:text-[#F0F7FC]">
+                Notifications &amp; Alert Thresholds
               </h2>
               <p className="text-xs text-slate-500 dark:text-[#94B8D0] mt-0.5">
-                Toggle alert categories and customize the threshold values that trigger local push notifications.
+                {enabledAlertCount} of 7 alert categories active · Low tank alert at ≤{' '}
+                {alertPreferences.thresholds.lowWaterCriticalPct}% critical
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {pushPerm !== 'granted' && pushPerm !== 'unsupported' && (
-              <button
-                type="button"
-                onClick={() => void handleEnableBrowserPush()}
-                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#00B4D8]/15 text-[#073B5C] dark:text-[#48CAE4] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
-              >
-                <BellRing className="w-4 h-4" />
-                Allow Browser Push
-              </button>
-            )}
-            <label className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#F4F9FC] dark:bg-[#061B2B] border border-slate-200/80 dark:border-[#1B3A54] inline-flex items-center gap-2.5 cursor-pointer">
-              <span className="text-xs font-semibold text-[#102A43] dark:text-[#F0F7FC] whitespace-nowrap">
-                Local Push Alerts
-              </span>
-              <input
-                type="checkbox"
-                checked={alertPreferences.pushEnabled}
-                onChange={(e) => updateAlertPreferences({ pushEnabled: e.target.checked })}
-                className="w-4 h-4 accent-[#00B4D8] rounded cursor-pointer"
-              />
-            </label>
-          </div>
-        </div>
-
-        <form onSubmit={handleSaveThresholds} className="mt-4 space-y-3">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-            {alertCategories.map((cat) => {
-              const enabled = alertPreferences[cat.key];
-              return (
-                <div
-                  key={cat.key}
-                  className={`rounded-xl p-4 border transition-colors ${
-                    enabled
-                      ? 'bg-[#F4F9FC] dark:bg-[#061B2B] border-slate-200/80 dark:border-[#1B3A54]'
-                      : 'bg-slate-50/50 dark:bg-[#061B2B]/40 border-slate-200/50 dark:border-[#16344D] opacity-70'
-                  }`}
-                >
-                  <label className="flex items-start justify-between gap-3 cursor-pointer">
-                    <div>
-                      <p className="text-sm font-semibold text-[#102A43] dark:text-[#F0F7FC]">
-                        {cat.label}
-                      </p>
-                      <p className="text-[11px] text-slate-500 dark:text-[#94B8D0] mt-0.5">
-                        {cat.detail}
-                      </p>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={enabled}
-                      onChange={(e) =>
-                        updateAlertPreferences({ [cat.key]: e.target.checked })
-                      }
-                      className="w-5 h-5 mt-0.5 accent-[#00B4D8] rounded cursor-pointer shrink-0"
-                    />
-                  </label>
-                  {enabled && cat.thresholdControl}
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="pt-2 flex justify-end">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
-              type="submit"
-              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#073B5C] hover:bg-[#094C75] dark:bg-[#00B4D8] dark:hover:bg-[#48CAE4] text-white dark:text-[#061B2B] text-xs sm:text-sm font-semibold transition-colors"
+              type="button"
+              role="switch"
+              aria-checked={alertPreferences.pushEnabled}
+              onClick={() => updateAlertPreferences({ pushEnabled: !alertPreferences.pushEnabled })}
+              className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-xs font-semibold transition-colors ${
+                alertPreferences.pushEnabled
+                  ? 'bg-[#10B981]/12 border-[#10B981]/35 text-[#059669] dark:text-[#34D399]'
+                  : 'bg-[#F4F9FC] dark:bg-[#061B2B] border-slate-200 dark:border-[#1B3A54] text-slate-500 dark:text-[#94B8D0]'
+              }`}
             >
-              Save Alert Thresholds
+              Push Alerts: {alertPreferences.pushEnabled ? 'On' : 'Off'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveScreen('notificationSettings')}
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#073B5C] hover:bg-[#094C75] dark:bg-[#00B4D8] dark:hover:bg-[#48CAE4] text-white dark:text-[#061B2B] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+            >
+              <span>Customize Triggers</span>
+              <ChevronRight className="w-4 h-4" />
             </button>
           </div>
-        </form>
+        </div>
       </section>
 
-      {/* Tank Capacity Settings & Sensor Operating Ranges */}
+      {/* Tank Capacity Settings & Water Quality Standards */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <section className="rounded-2xl bg-white dark:bg-[#0B2235] border border-slate-200/80 dark:border-[#1B3A54] p-5 shadow-[0_6px_20px_rgba(7,59,92,0.04)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.3)]">
           <div className="flex items-center gap-2 mb-4">
@@ -581,42 +259,32 @@ export const SettingsScreen: React.FC = () => {
         </section>
 
         <section className="rounded-2xl bg-white dark:bg-[#0B2235] border border-slate-200/80 dark:border-[#1B3A54] p-5 shadow-[0_6px_20px_rgba(7,59,92,0.04)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.3)]">
-          <div className="flex items-center justify-between gap-2 mb-4">
-            <div className="flex items-center gap-2">
-              <Sliders className="w-4 h-4 text-[#00B4D8]" />
-              <h2 className="font-display text-base font-semibold text-[#102A43] dark:text-[#F0F7FC]">
-                Sensor Calibration Ranges
-              </h2>
-            </div>
-            <StatusBadge status="Active" compact />
+          <div className="flex items-center gap-2 mb-4">
+            <ShieldCheck className="w-4 h-4 text-[#10B981]" />
+            <h2 className="font-display text-base font-semibold text-[#102A43] dark:text-[#F0F7FC]">
+              PNSDW Safety Targets
+            </h2>
           </div>
-          <div className="space-y-3">
+          <div className="divide-y divide-slate-100 dark:divide-[#16344D]">
             {['ph', 'tds', 'turbidity'].map((id) => {
               const s = sensors[id];
               if (!s) return null;
               return (
                 <div
                   key={id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#F4F9FC] dark:bg-[#061B2B] border border-slate-200/70 dark:border-[#1B3A54] p-3"
+                  className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
                 >
                   <div>
                     <p className="text-xs font-semibold text-[#102A43] dark:text-[#F0F7FC]">
-                      {s.label} ({s.unit})
+                      {s.label}
                     </p>
-                    <p className="font-mono-nums text-[11px] text-slate-500 dark:text-[#94B8D0]">
-                      Target: {s.minNormal} – {s.maxNormal} {s.unit}
+                    <p className="text-[11px] text-slate-500 dark:text-[#94B8D0]">
+                      Current: {s.value} {s.unit}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      updateSensorThresholds(id, s.minNormal, s.maxNormal);
-                      showToastFeedback(`${s.label} calibration range verified.`);
-                    }}
-                    className="min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#1B3A54] text-xs font-medium text-[#073B5C] dark:text-[#48CAE4] hover:bg-white dark:hover:bg-[#12304A]"
-                  >
-                    Verify Range
-                  </button>
+                  <span className="font-mono-nums text-xs font-semibold text-[#073B5C] dark:text-[#48CAE4]">
+                    {s.minNormal} – {s.maxNormal} {s.unit}
+                  </span>
                 </div>
               );
             })}

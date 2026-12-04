@@ -1,10 +1,9 @@
 /**
  * @file AppShell.tsx
  * @description Responsive mobile-first shell for AquaIntellect.
- * Provides a sticky 56px top bar with AquaLogo, global Light/Dark theme
- * toggle, Notification Center trigger, and Administrator Avatar; a fixed 5-tab
- * Android/mobile bottom navigation bar; a desktop left rail; pull-to-refresh
- * touch support; and floating real-time push notification toasts.
+ * Provides a compact 56px top bar with AquaLogo, theme toggle, refresh, and
+ * Notification Center trigger; a fixed 5-tab mobile bottom navigation bar;
+ * pull-to-refresh touch support; and floating real-time push alert toasts.
  */
 
 import React, { useRef, useState } from 'react';
@@ -27,6 +26,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useAqua } from '../../context/AquaContext';
 import { AppScreen, NavTab } from '../../types/aqua';
 import { AquaLogo } from '../common/AquaLogo';
+import { OfflineIndicator } from '../common/OfflineIndicator';
 
 const PRIMARY_TABS: { id: NavTab; label: string; Icon: React.FC<{ className?: string }> }[] = [
   { id: 'dashboard', label: 'Dashboard', Icon: LayoutDashboard },
@@ -48,10 +48,11 @@ const SCREEN_TITLES: Record<AppScreen, string> = {
   monitoring: 'Real-Time Telemetry',
   distribution: 'Smart Distribution',
   forecast: 'Predictive Engine',
-  settings: 'Admin Settings',
+  settings: 'System Settings',
   quality: 'Water Quality & Safety',
   harvesting: 'Rainwater Harvesting',
   notifications: 'Notifications & Alerts',
+  notificationSettings: 'Notification Settings',
   reports: 'Reports & Analytics',
 };
 
@@ -66,6 +67,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     dismissToast,
     isRefreshing,
     refreshTelemetry,
+    launchComplete,
   } = useAqua();
 
   const [pullOffset, setPullOffset] = useState(0);
@@ -100,6 +102,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       ? 'monitoring'
       : activeScreen === 'reports'
       ? 'forecast'
+      : activeScreen === 'notificationSettings'
+      ? 'settings'
       : activeScreen === 'notifications'
       ? 'dashboard'
       : activeScreen;
@@ -173,7 +177,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
       {/* Real-time Push Notification Toast */}
       <AnimatePresence>
-        {activeToast && (
+        {launchComplete && activeToast && (
           <motion.div
             initial={{ opacity: 0, y: -16 }}
             animate={{ opacity: 1, y: 0 }}
@@ -312,48 +316,6 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             </div>
           )}
 
-          {/* Compact Mobile Quick Links */}
-          <div className="no-print flex items-center justify-between gap-2 mb-4 lg:hidden">
-            <span className="text-xs font-semibold text-[#073B5C] dark:text-[#48CAE4]">
-              {SCREEN_TITLES[activeScreen]}
-            </span>
-            <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-[#94B8D0]">
-              <button
-                type="button"
-                onClick={() => setActiveScreen('quality')}
-                className={`font-medium transition-colors ${
-                  activeScreen === 'quality'
-                    ? 'text-[#00B4D8] dark:text-[#48CAE4] underline underline-offset-4'
-                    : 'hover:text-[#073B5C] dark:hover:text-[#F0F7FC]'
-                }`}
-              >
-                Quality
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveScreen('harvesting')}
-                className={`font-medium transition-colors ${
-                  activeScreen === 'harvesting'
-                    ? 'text-[#00B4D8] dark:text-[#48CAE4] underline underline-offset-4'
-                    : 'hover:text-[#073B5C] dark:hover:text-[#F0F7FC]'
-                }`}
-              >
-                Harvesting
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveScreen('reports')}
-                className={`font-medium transition-colors ${
-                  activeScreen === 'reports'
-                    ? 'text-[#00B4D8] dark:text-[#48CAE4] underline underline-offset-4'
-                    : 'hover:text-[#073B5C] dark:hover:text-[#F0F7FC]'
-                }`}
-              >
-                Reports
-              </button>
-            </div>
-          </div>
-
           <AnimatePresence mode="wait">
             <motion.div
               key={activeScreen}
@@ -407,6 +369,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           })}
         </div>
       </nav>
+      <OfflineIndicator />
     </div>
   );
 };

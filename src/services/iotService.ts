@@ -220,7 +220,7 @@ export async function fetchESP32Telemetry(params: {
     } catch {
       clearTimeout(timeout);
       throw new Error(
-        `Unable to reach ESP32 controller at ${endpointUrl}. Verify local Wi-Fi bridge or switch to Simulated Demo Mode.`
+        'Unable to reach the monitoring station controller. Check network connectivity and try again.'
       );
     }
   }

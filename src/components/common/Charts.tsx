@@ -6,7 +6,21 @@
  */
 
 import React, { useState } from 'react';
-import { DailyForecastItem, WeeklyConsumptionPoint } from '../../types/aqua';
+import {
+  Bar,
+  CartesianGrid,
+  ComposedChart,
+  Line,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import {
+  DailyForecastItem,
+  HourlyForecastItem,
+  WeeklyConsumptionPoint,
+} from '../../types/aqua';
 
 interface SparklineProps {
   data: number[];
@@ -309,13 +323,25 @@ export const ForecastAvailabilityChart: React.FC<ForecastChartProps> = ({
   lowThresholdLiters,
 }) => {
   const [activeIdx, setActiveIdx] = useState<number>(0);
+
+  if (data.length === 0) {
+    return (
+      <div className="py-10 text-center text-xs text-slate-500 dark:text-[#94B8D0]">
+        Projected water availability chart will appear once Open-Meteo forecast data is retrieved.
+      </div>
+    );
+  }
+
   const width = 560;
   const height = 210;
   const padX = 28;
   const padY = 22;
 
   const points = data.map((d, i) => {
-    const x = padX + (i / (data.length - 1)) * (width - padX * 2);
+    const x =
+      data.length > 1
+        ? padX + (i / (data.length - 1)) * (width - padX * 2)
+        : width / 2;
     const y =
       padY +
       (1 - Math.min(1, d.projectedTankLiters / maxCapacityLiters)) *
@@ -482,6 +508,90 @@ export const SimpleBarChart: React.FC<SimpleBarChartProps> = ({ items, unit }) =
           );
         })}
       </div>
+    </div>
+  );
+};
+
+interface HourlyWeatherChartProps {
+  data: HourlyForecastItem[];
+}
+
+export const HourlyWeatherChart: React.FC<HourlyWeatherChartProps> = ({ data }) => {
+  if (!data || data.length === 0) return null;
+
+  const chartData = data.slice(0, 18).map((item) => ({
+    time: item.timeLabel,
+    rainProb: item.rainProbabilityPct,
+    precipMm: item.precipitationMm,
+    tempC: item.temperatureC,
+    estLiters: item.estimatedCollectionLiters,
+    condition: item.condition,
+  }));
+
+  return (
+    <div className="w-full h-52 sm:h-56">
+      <ResponsiveContainer width="100%" height="100%">
+        <ComposedChart data={chartData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="rgba(148, 184, 208, 0.2)" vertical={false} />
+          <XAxis
+            dataKey="time"
+            tick={{ fontSize: 10, fill: '#64748B' }}
+            tickLine={false}
+            axisLine={false}
+            interval={2}
+          />
+          <YAxis
+            yAxisId="prob"
+            domain={[0, 100]}
+            tick={{ fontSize: 10, fill: '#00B4D8' }}
+            tickLine={false}
+            axisLine={false}
+            unit="%"
+          />
+          <YAxis
+            yAxisId="temp"
+            orientation="right"
+            domain={['dataMin - 2', 'dataMax + 2']}
+            tick={{ fontSize: 10, fill: '#F59E0B' }}
+            tickLine={false}
+            axisLine={false}
+            unit="°"
+          />
+          <Tooltip
+            contentStyle={{
+              borderRadius: '12px',
+              border: '1px solid rgba(72, 202, 228, 0.35)',
+              backgroundColor: 'rgba(7, 31, 50, 0.95)',
+              color: '#F0F7FC',
+              fontSize: '12px',
+            }}
+            formatter={(value: unknown, name: unknown) => {
+              const label = String(name);
+              if (label === 'rainProb') return [`${value}%`, 'Rain Probability'];
+              if (label === 'tempC') return [`${value}°C`, 'Temperature'];
+              if (label === 'precipMm') return [`${value} mm`, 'Expected Rain'];
+              return [String(value), label];
+            }}
+          />
+          <Bar
+            yAxisId="prob"
+            dataKey="rainProb"
+            fill="#00B4D8"
+            fillOpacity={0.62}
+            radius={[4, 4, 0, 0]}
+            maxBarSize={18}
+          />
+          <Line
+            yAxisId="temp"
+            type="monotone"
+            dataKey="tempC"
+            stroke="#F59E0B"
+            strokeWidth={2.2}
+            dot={{ r: 2.5, fill: '#F59E0B' }}
+            activeDot={{ r: 4.5 }}
+          />
+        </ComposedChart>
+      </ResponsiveContainer>
     </div>
   );
 };

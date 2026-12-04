@@ -27,6 +27,7 @@ import {
   ThemeMode,
   ValveStatus,
   WaterQualityState,
+  WeatherForecastState,
   WeeklyConsumptionPoint,
 } from '../types/aqua';
 import {
@@ -36,6 +37,13 @@ import {
   sendAllocationCommand,
 } from '../services/iotService';
 import { notificationService } from '../services/notificationService';
+import {
+  createInitialWeatherState,
+  fetchOpenMeteoQuezonCity,
+  isTimestampOutdated,
+  projectWaterAvailability,
+  WEATHER_REFRESH_INTERVAL_MS,
+} from '../services/weatherService';
 
 interface ToastBanner {
   id: string;
@@ -54,6 +62,9 @@ interface AquaContextValue {
   isAuthenticated: boolean;
   logout: () => void;
   loginAsAdmin: () => void;
+  launchComplete: boolean;
+  justLaunched: boolean;
+  completeLaunch: () => void;
 
   // Data Source & Hardware Connection
   dataSourceMode: DataSourceMode;
@@ -92,7 +103,9 @@ interface AquaContextValue {
   triggerFirstFlush: () => void;
   setActiveHarvestStage: (index: number) => void;
 
-  // Predictive Engine & Analytics
+  // Predictive Engine, Live Open-Meteo Weather & Analytics
+  weatherForecast: WeatherForecastState;
+  refreshWeather: () => Promise<void>;
   forecast: DailyForecastItem[];
   insights: PredictiveInsight[];
   weeklyAnalytics: WeeklyConsumptionPoint[];
@@ -117,6 +130,7 @@ interface AquaContextValue {
   alertPreferences: AlertPreferences;
   updateAlertPreferences: (partial: Partial<AlertPreferences>) => void;
   updateAlertThresholds: (partial: Partial<AlertPreferences['thresholds']>) => void;
+  resetAlertPreferences: () => void;
   requestPushPermission: () => Promise<NotificationPermission | 'unsupported'>;
 
   // Admin & Audit
@@ -164,6 +178,9 @@ const INITIAL_QUALITY: WaterQualityState = {
       efficiencyPct: 98,
       flowRateLpm: 24.5,
       filterHealthPct: 92,
+      litersProcessed: 1840,
+      backwashIntervalLiters: 12000,
+      lastBackwashAt: '3 days ago',
       notes: 'Removes coarse roof debris and particulates > 100 µm',
     },
     {
@@ -174,6 +191,9 @@ const INITIAL_QUALITY: WaterQualityState = {
       efficiencyPct: 95,
       flowRateLpm: 23.1,
       filterHealthPct: 86,
+      litersProcessed: 4620,
+      backwashIntervalLiters: 15000,
+      lastBackwashAt: '6 days ago',
       notes: 'Reduces suspended solids down to 5 µm',
     },
     {
@@ -184,6 +204,9 @@ const INITIAL_QUALITY: WaterQualityState = {
       efficiencyPct: 97,
       flowRateLpm: 21.8,
       filterHealthPct: 81,
+      litersProcessed: 6950,
+      backwashIntervalLiters: 20000,
+      lastBackwashAt: '9 days ago',
       notes: 'Adsorbs VOCs, chlorine compounds, odor, and color',
     },
     {
@@ -194,6 +217,9 @@ const INITIAL_QUALITY: WaterQualityState = {
       efficiencyPct: 99.4,
       flowRateLpm: 19.6,
       filterHealthPct: 89,
+      litersProcessed: 3180,
+      backwashIntervalLiters: 18000,
+      lastBackwashAt: '4 days ago',
       notes: 'Physical barrier against bacteria and fine colloids',
     },
   ],
@@ -211,86 +237,6 @@ const INITIAL_ALLOCATION: DistributionAllocation = {
   cleaning: 15,
   protectedReserve: 20,
 };
-
-const INITIAL_FORECAST: DailyForecastItem[] = [
-  {
-    day: 'Today',
-    dateLabel: 'Dec 2',
-    condition: 'Showers',
-    rainfallMm: 14.2,
-    rainProbabilityPct: 82,
-    expectedCollectionLiters: 980,
-    predictedDemandLiters: 1180,
-    projectedTankLiters: 4300,
-    tempC: 28,
-  },
-  {
-    day: 'Thu',
-    dateLabel: 'Dec 3',
-    condition: 'Rainy',
-    rainfallMm: 22.8,
-    rainProbabilityPct: 88,
-    expectedCollectionLiters: 1560,
-    predictedDemandLiters: 1210,
-    projectedTankLiters: 4650,
-    tempC: 27,
-  },
-  {
-    day: 'Fri',
-    dateLabel: 'Dec 4',
-    condition: 'Partly Cloudy',
-    rainfallMm: 3.1,
-    rainProbabilityPct: 35,
-    expectedCollectionLiters: 210,
-    predictedDemandLiters: 1240,
-    projectedTankLiters: 3620,
-    tempC: 30,
-  },
-  {
-    day: 'Sat',
-    dateLabel: 'Dec 5',
-    condition: 'Sunny',
-    rainfallMm: 0,
-    rainProbabilityPct: 12,
-    expectedCollectionLiters: 0,
-    predictedDemandLiters: 740,
-    projectedTankLiters: 2880,
-    tempC: 32,
-  },
-  {
-    day: 'Sun',
-    dateLabel: 'Dec 6',
-    condition: 'Sunny',
-    rainfallMm: 0,
-    rainProbabilityPct: 10,
-    expectedCollectionLiters: 0,
-    predictedDemandLiters: 610,
-    projectedTankLiters: 2270,
-    tempC: 32,
-  },
-  {
-    day: 'Mon',
-    dateLabel: 'Dec 7',
-    condition: 'Partly Cloudy',
-    rainfallMm: 1.5,
-    rainProbabilityPct: 24,
-    expectedCollectionLiters: 90,
-    predictedDemandLiters: 1290,
-    projectedTankLiters: 1070,
-    tempC: 31,
-  },
-  {
-    day: 'Tue',
-    dateLabel: 'Dec 8',
-    condition: 'Thunderstorm',
-    rainfallMm: 28.4,
-    rainProbabilityPct: 90,
-    expectedCollectionLiters: 1920,
-    predictedDemandLiters: 1250,
-    projectedTankLiters: 1740,
-    tempC: 26,
-  },
-];
 
 const INITIAL_WEEKLY_ANALYTICS: WeeklyConsumptionPoint[] = [
   { day: 'Mon', consumedLiters: 1240, harvestedLiters: 890, potableLiters: 260, nonPotableLiters: 980 },
@@ -435,6 +381,24 @@ export const AquaProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const [activeScreen, setActiveScreen] = useState<AppScreen>('dashboard');
   const [isAuthenticated, setIsAuthenticated] = useState(true);
+  const [launchComplete, setLaunchComplete] = useState(false);
+  const [justLaunched, setJustLaunched] = useState(false);
+
+  const completeLaunch = useCallback(() => {
+    setLaunchComplete(true);
+    setJustLaunched(true);
+    try {
+      localStorage.setItem('aquaintellect-seen-intro', '1');
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!justLaunched) return;
+    const timer = setTimeout(() => setJustLaunched(false), 2600);
+    return () => clearTimeout(timer);
+  }, [justLaunched]);
 
   const [dataSourceMode, setDataSourceMode] = useState<DataSourceMode>('simulated');
   const [operatingMode, setOperatingModeState] = useState<OperatingMode>(OperatingMode.AUTOMATIC);
@@ -465,43 +429,46 @@ export const AquaProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const [notifications, setNotifications] = useState<AquaNotification[]>(INITIAL_NOTIFICATIONS);
   const [activeToast, setActiveToast] = useState<ToastBanner | null>(null);
+  const DEFAULT_ALERT_PREFS: AlertPreferences = {
+    pushEnabled: true,
+    cooldownSec: 45,
+    lowWaterPush: true,
+    waterQualityAlerts: true,
+    rainfallAlerts: true,
+    sensorDisconnectAlerts: true,
+    pumpFailureAlerts: true,
+    filtrationAlerts: true,
+    distributionAlerts: true,
+    thresholds: {
+      lowWaterWarningPct: 25,
+      lowWaterCriticalPct: 15,
+      sensorOfflineSec: 12,
+      minPh: 6.5,
+      maxPh: 8.5,
+      maxTdsPpm: 500,
+      maxTurbidityNtu: 5.0,
+      minUvcIntensityMwCm2: 30,
+      minPumpFlowLpm: 3.0,
+      minFilterHealthPct: 75,
+      minRainfallMmHr: 2.0,
+    },
+  };
+
   const [alertPreferences, setAlertPreferences] = useState<AlertPreferences>(() => {
-    const defaults: AlertPreferences = {
-      pushEnabled: true,
-      lowWaterPush: true,
-      waterQualityAlerts: true,
-      rainfallAlerts: true,
-      sensorDisconnectAlerts: true,
-      pumpFailureAlerts: true,
-      filtrationAlerts: true,
-      distributionAlerts: true,
-      thresholds: {
-        lowWaterWarningPct: 25,
-        lowWaterCriticalPct: 15,
-        sensorOfflineSec: 12,
-        minPh: 6.5,
-        maxPh: 8.5,
-        maxTdsPpm: 500,
-        maxTurbidityNtu: 5.0,
-        minPumpFlowLpm: 3.0,
-        minFilterHealthPct: 75,
-        minRainfallMmHr: 2.0,
-      },
-    };
     try {
       const saved = localStorage.getItem('aquaintellect-alert-prefs');
       if (saved) {
         const parsed = JSON.parse(saved);
         return {
-          ...defaults,
+          ...DEFAULT_ALERT_PREFS,
           ...parsed,
-          thresholds: { ...defaults.thresholds, ...(parsed.thresholds ?? {}) },
+          thresholds: { ...DEFAULT_ALERT_PREFS.thresholds, ...(parsed.thresholds ?? {}) },
         };
       }
     } catch {
       // ignore storage errors
     }
-    return defaults;
+    return DEFAULT_ALERT_PREFS;
   });
 
   useEffect(() => {
@@ -585,10 +552,21 @@ export const AquaProvider: React.FC<{ children: React.ReactNode }> = ({ children
         esp32,
         harvesting,
         filtrationStages: quality.filtrationStages,
+        uvcActive: quality.uvcActive,
+        uvcIntensityMwCm2: quality.uvcIntensityMwCm2,
       },
       alertPreferences
     );
-  }, [tank, sensors, esp32, harvesting, quality.filtrationStages, alertPreferences]);
+  }, [
+    tank,
+    sensors,
+    esp32,
+    harvesting,
+    quality.filtrationStages,
+    quality.uvcActive,
+    quality.uvcIntensityMwCm2,
+    alertPreferences,
+  ]);
 
   // Auto-dismiss toast after 6 seconds
   useEffect(() => {
@@ -1011,24 +989,96 @@ export const AquaProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [addAuditLog]
   );
 
-  // Predictive Engine calculations driven by current tank volume & 7-day forecast
+  // Live Open-Meteo Weather Forecast + Auto-Refresh (20-min cycle) & Staleness Tracking
+  const [weatherForecast, setWeatherForecast] = useState<WeatherForecastState>(() =>
+    createInitialWeatherState()
+  );
+
+  const refreshWeather = useCallback(async () => {
+    setWeatherForecast((prev) => ({
+      ...prev,
+      isFetching: true,
+      lastAttemptIso: new Date().toISOString(),
+      status: prev.current ? prev.status : 'loading',
+    }));
+
+    try {
+      const payload = await fetchOpenMeteoQuezonCity();
+      setWeatherForecast((prev) => ({
+        ...prev,
+        status: 'live',
+        isFetching: false,
+        lastSuccessfulSyncIso: payload.fetchedAtIso,
+        lastAttemptIso: payload.fetchedAtIso,
+        errorMessage: null,
+        isOutdated: false,
+        current: payload.current,
+        hourly: payload.hourly,
+        daily: payload.daily,
+      }));
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Unable to reach Open-Meteo Weather API.';
+      setWeatherForecast((prev) => {
+        const hasPreviousData = Boolean(prev.current && prev.daily.length > 0);
+        const outdated = isTimestampOutdated(prev.lastSuccessfulSyncIso);
+        return {
+          ...prev,
+          status: hasPreviousData ? 'error' : 'unavailable',
+          isFetching: false,
+          lastAttemptIso: new Date().toISOString(),
+          errorMessage: message,
+          isOutdated: hasPreviousData ? true : outdated,
+        };
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshWeather();
+    const refreshId = setInterval(() => {
+      void refreshWeather();
+    }, WEATHER_REFRESH_INTERVAL_MS);
+
+    // Check every minute if cached data crossed the 30-min outdated threshold
+    const stalenessId = setInterval(() => {
+      setWeatherForecast((prev) => {
+        if (!prev.lastSuccessfulSyncIso) return prev;
+        const stale = isTimestampOutdated(prev.lastSuccessfulSyncIso);
+        if (stale === prev.isOutdated) return prev;
+        return {
+          ...prev,
+          isOutdated: stale,
+          status: stale && prev.status === 'live' ? 'outdated' : prev.status,
+        };
+      });
+    }, 60 * 1000);
+
+    return () => {
+      clearInterval(refreshId);
+      clearInterval(stalenessId);
+    };
+  }, [refreshWeather]);
+
+  // Predictive Engine calculations driven by live tank volume, Open-Meteo forecast & historical campus demand
   const forecast = useMemo<DailyForecastItem[]>(() => {
-    let runningVol = tank.currentVolumeLiters;
-    return INITIAL_FORECAST.map((item) => {
-      runningVol = Math.min(
-        tank.maxCapacityLiters,
-        Math.max(0, runningVol + item.expectedCollectionLiters - item.predictedDemandLiters)
-      );
-      return {
-        ...item,
-        projectedTankLiters: runningVol,
-      };
-    });
-  }, [tank.currentVolumeLiters, tank.maxCapacityLiters]);
+    if (weatherForecast.daily.length === 0) return [];
+    return projectWaterAvailability(
+      weatherForecast.daily,
+      tank.currentVolumeLiters,
+      tank.maxCapacityLiters,
+      INITIAL_WEEKLY_ANALYTICS
+    );
+  }, [weatherForecast.daily, tank.currentVolumeLiters, tank.maxCapacityLiters]);
 
   const recommendedAllocation = useMemo<DistributionAllocation>(() => {
     const pct = (tank.currentVolumeLiters / tank.maxCapacityLiters) * 100;
-    const minProjected = Math.min(...forecast.map((f) => f.projectedTankLiters));
+    const minProjected =
+      forecast.length > 0
+        ? Math.min(...forecast.map((f) => f.projectedTankLiters))
+        : tank.currentVolumeLiters;
     const lowProjectedPct = (minProjected / tank.maxCapacityLiters) * 100;
 
     if (pct <= 30 || lowProjectedPct <= 25) {
@@ -1049,28 +1099,62 @@ export const AquaProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const insights = useMemo<PredictiveInsight[]>(() => {
     const headroom = tank.maxCapacityLiters - tank.currentVolumeLiters;
-    const next24Collection = forecast[0].expectedCollectionLiters + forecast[1].expectedCollectionLiters;
+    if (forecast.length === 0) {
+      return [
+        {
+          id: 'ins-sync',
+          severity: 'info',
+          title:
+            weatherForecast.status === 'unavailable'
+              ? 'Weather Forecast Connection Unavailable'
+              : 'Synchronizing Open-Meteo Weather Model',
+          detail:
+            weatherForecast.status === 'unavailable'
+              ? 'Real-time rainfall projections could not be retrieved from Open-Meteo. Tank monitoring and facility rain sensors continue operating independently.'
+              : 'Retrieving live Quezon City meteorological data to calibrate 7-day rainwater collection and reserve projections.',
+        },
+      ];
+    }
+
+    const todayForecast = forecast[0];
+    const tomorrowForecast = forecast[1] ?? forecast[0];
+    const next48Collection =
+      (todayForecast?.expectedCollectionLiters ?? 0) +
+      (tomorrowForecast?.expectedCollectionLiters ?? 0);
     const minProjected = Math.min(...forecast.map((f) => f.projectedTankLiters));
-    const minDay = forecast.find((f) => f.projectedTankLiters === minProjected)?.day ?? 'Mon';
+    const minDay = forecast.find((f) => f.projectedTankLiters === minProjected)?.day ?? 'Upcoming';
+    const maxRainDay = forecast.reduce((best, cur) =>
+      cur.expectedCollectionLiters > best.expectedCollectionLiters ? cur : best
+    );
 
     return [
       {
         id: 'ins-1',
-        severity: 'info',
-        title: '24–48h Collection Headroom Available',
-        detail: `Rainfall is expected within the next 24–48 hours (~${next24Collection.toLocaleString()} L estimated intake). Current storage headroom of ${headroom.toLocaleString()} L can accommodate incoming collection without overflow.`,
+        severity: tomorrowForecast.rainProbabilityPct >= 60 ? 'action' : 'info',
+        title:
+          tomorrowForecast.rainProbabilityPct >= 60
+            ? `Tomorrow Rain Opportunity (${tomorrowForecast.rainProbabilityPct}% Chance)`
+            : '48-Hour Collection & Headroom Outlook',
+        detail: `Open-Meteo forecasts ${tomorrowForecast.rainfallMm} mm tomorrow (${tomorrowForecast.rainProbabilityPct}% probability), yielding an estimated +${tomorrowForecast.expectedCollectionLiters.toLocaleString()} L (~+${next48Collection.toLocaleString()} L over 48h). Tank headroom of ${headroom.toLocaleString()} L is ready to capture intake.`,
       },
       {
         id: 'ins-2',
         severity: minProjected < tank.maxCapacityLiters * 0.3 ? 'warning' : 'info',
-        title: 'Mid-Week Dry Period Projection',
-        detail: `Available water supply is estimated to decrease to ~${minProjected.toLocaleString()} L by ${minDay} during the upcoming 3-day dry window before Tuesday thunderstorms.`,
+        title:
+          minProjected < tank.maxCapacityLiters * 0.3
+            ? `Low Projected Reserve Window (${minDay})`
+            : '7-Day Storage Trajectory',
+        detail: `Combining live tank storage (${tank.currentVolumeLiters.toLocaleString()} L) with historical daily demand, projected availability reaches a 7-day minimum of ~${minProjected.toLocaleString()} L on ${minDay}, with peak forecast intake (+${maxRainDay.expectedCollectionLiters.toLocaleString()} L) expected on ${maxRainDay.day}.`,
       },
       {
         id: 'ins-3',
         severity: 'action',
         title: 'Suggested Reserve Adjustment',
-        detail: `Consider raising Protected Potable Reserve from ${allocation.protectedReserve}% to ${recommendedAllocation.protectedReserve}% and moderating Garden Irrigation to ${recommendedAllocation.gardenIrrigation}% to safeguard essential campus operations.`,
+        detail: `Based on the live 7-day forecast, ${
+          recommendedAllocation.protectedReserve > allocation.protectedReserve
+            ? `raising Protected Potable Reserve from ${allocation.protectedReserve}% to ${recommendedAllocation.protectedReserve}%`
+            : `maintaining Protected Potable Reserve at ${recommendedAllocation.protectedReserve}%`
+        } and setting Garden Irrigation to ${recommendedAllocation.gardenIrrigation}% keeps campus operations balanced.`,
         recommendedAction: `Apply ${recommendedAllocation.protectedReserve}% Reserve Plan`,
       },
     ];
@@ -1081,6 +1165,7 @@ export const AquaProvider: React.FC<{ children: React.ReactNode }> = ({ children
     recommendedAllocation.protectedReserve,
     tank.currentVolumeLiters,
     tank.maxCapacityLiters,
+    weatherForecast.status,
   ]);
 
   const markNotificationRead = useCallback((id: string) => {
@@ -1174,15 +1259,20 @@ export const AquaProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }));
       }
       // Reset active breach memory so new threshold takes effect immediately
-      notificationService.clearBreach('tank-critical');
-      notificationService.clearBreach('tank-warning');
-      notificationService.clearBreach('quality-ph');
-      notificationService.clearBreach('quality-tds');
-      notificationService.clearBreach('quality-turbidity');
-      notificationService.clearBreach('pump-low-flow');
+      notificationService.resetAllBreaches();
     },
     []
   );
+
+  const resetAlertPreferences = useCallback(() => {
+    setAlertPreferences(DEFAULT_ALERT_PREFS);
+    setTank((prev) => ({
+      ...prev,
+      lowWaterThresholdPct: DEFAULT_ALERT_PREFS.thresholds.lowWaterWarningPct,
+      criticalWaterThresholdPct: DEFAULT_ALERT_PREFS.thresholds.lowWaterCriticalPct,
+    }));
+    notificationService.resetAllBreaches();
+  }, []);
 
   const requestPushPermission = useCallback(() => {
     return notificationService.requestPushPermission();
@@ -1230,6 +1320,9 @@ export const AquaProvider: React.FC<{ children: React.ReactNode }> = ({ children
     isAuthenticated,
     logout: () => setIsAuthenticated(false),
     loginAsAdmin: () => setIsAuthenticated(true),
+    launchComplete,
+    justLaunched,
+    completeLaunch,
     dataSourceMode,
     setDataSourceMode,
     operatingMode,
@@ -1257,6 +1350,8 @@ export const AquaProvider: React.FC<{ children: React.ReactNode }> = ({ children
     togglePumpManual,
     triggerFirstFlush,
     setActiveHarvestStage,
+    weatherForecast,
+    refreshWeather,
     forecast,
     insights,
     weeklyAnalytics: INITIAL_WEEKLY_ANALYTICS,
@@ -1274,6 +1369,7 @@ export const AquaProvider: React.FC<{ children: React.ReactNode }> = ({ children
     alertPreferences,
     updateAlertPreferences,
     updateAlertThresholds,
+    resetAlertPreferences,
     requestPushPermission,
     users,
     addCampusUser,

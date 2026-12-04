@@ -67,6 +67,40 @@
   }
 }
 
+@keyframes hydroRipple {
+  0% {
+    transform: scale(0.84);
+    opacity: 0.65;
+  }
+  70% {
+    opacity: 0.18;
+  }
+  100% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+
+@keyframes causticBreath {
+  0%, 100% {
+    transform: scale(1) translate3d(0, 0, 0);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.08) translate3d(0, -4px, 0);
+    opacity: 0.85;
+  }
+}
+
+@keyframes crestShimmer {
+  0% {
+    transform: translateX(-140%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(260%) skewX(-18deg);
+  }
+}
+
 .animate-wave-slow {
   animation: waveShift 6s linear infinite;
 }
@@ -99,6 +133,26 @@
   animation: rainFall 1.1s linear 0.7s infinite;
 }
 
+.animate-hydro-ripple-1 {
+  animation: hydroRipple 3.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.animate-hydro-ripple-2 {
+  animation: hydroRipple 3.2s cubic-bezier(0.16, 1, 0.3, 1) 1.05s infinite;
+}
+
+.animate-hydro-ripple-3 {
+  animation: hydroRipple 3.2s cubic-bezier(0.16, 1, 0.3, 1) 2.1s infinite;
+}
+
+.animate-caustic-breath {
+  animation: causticBreath 4.6s ease-in-out infinite;
+}
+
+.animate-crest-shimmer {
+  animation: crestShimmer 1.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-wave-slow,
   .animate-wave-fast,
@@ -107,7 +161,12 @@
   .animate-bubble-3,
   .animate-rain-1,
   .animate-rain-2,
-  .animate-rain-3 {
+  .animate-rain-3,
+  .animate-hydro-ripple-1,
+  .animate-hydro-ripple-2,
+  .animate-hydro-ripple-3,
+  .animate-caustic-breath,
+  .animate-crest-shimmer {
     animation: none !important;
   }
 }

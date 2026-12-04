@@ -315,7 +315,7 @@ export const DistributionScreen: React.FC = () => {
 
           <div className="mt-6 pt-4 border-t border-slate-100 dark:border-[#16344D] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <span className="text-xs text-slate-500 dark:text-[#94B8D0]">
-              Requires administrator confirmation before energizing solenoid valves.
+              Review and confirm before applying updated campus distribution valves.
             </span>
             <button
               type="button"

@@ -8,11 +8,13 @@
 import React, { useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   Bell,
   BellRing,
   CheckCheck,
   CheckCircle2,
   CloudRain,
+  SlidersHorizontal,
   Trash2,
   XCircle,
 } from 'lucide-react';
@@ -52,6 +54,8 @@ export const NotificationsScreen: React.FC = () => {
     markNotificationRead,
     markAllNotificationsRead,
     clearNotifications,
+    alertPreferences,
+    setActiveScreen,
   } = useAqua();
 
   const [filter, setFilter] = useState<'All' | AlertCategory>('All');
@@ -75,13 +79,23 @@ export const NotificationsScreen: React.FC = () => {
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-[#073B5C] dark:text-[#F0F7FC]">
-            Notifications &amp; Alerts
-          </h1>
-          <p className="text-sm text-slate-600 dark:text-[#94B8D0] mt-0.5">
-            {unreadCount} unread system notifications · Real-time push alerts enabled
-          </p>
+        <div className="flex items-start gap-3">
+          <button
+            type="button"
+            onClick={() => setActiveScreen('dashboard')}
+            aria-label="Back to Dashboard"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-white dark:bg-[#0B2235] border border-slate-200 dark:border-[#1B3A54] text-[#073B5C] dark:text-[#48CAE4] hover:border-[#00B4D8] transition-colors shrink-0"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div>
+            <h1 className="font-display text-2xl font-bold text-[#073B5C] dark:text-[#F0F7FC]">
+              Notifications &amp; Alerts
+            </h1>
+            <p className="text-sm text-slate-600 dark:text-[#94B8D0] mt-0.5">
+              {unreadCount} unread system notifications · Real-time push alerts enabled
+            </p>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -95,6 +109,14 @@ export const NotificationsScreen: React.FC = () => {
               Enable Browser Push
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => setActiveScreen('notificationSettings')}
+            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#073B5C] hover:bg-[#094C75] dark:bg-[#00B4D8] dark:hover:bg-[#48CAE4] text-white dark:text-[#061B2B] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+          >
+            <SlidersHorizontal className="w-4 h-4" />
+            Alert Settings
+          </button>
           <button
             type="button"
             onClick={markAllNotificationsRead}
@@ -113,6 +135,28 @@ export const NotificationsScreen: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Active Threshold Rules Summary */}
+      <button
+        type="button"
+        onClick={() => setActiveScreen('notificationSettings')}
+        className="w-full text-left rounded-2xl bg-white dark:bg-[#0B2235] border border-slate-200/80 dark:border-[#1B3A54] hover:border-[#00B4D8]/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition-colors"
+      >
+        <div className="space-y-0.5">
+          <p className="text-xs font-semibold text-[#073B5C] dark:text-[#48CAE4]">
+            Active Push Threshold Triggers
+          </p>
+          <p className="font-mono-nums text-xs text-slate-600 dark:text-[#C5DCEE]">
+            Low Tank ≤ {alertPreferences.thresholds.lowWaterCriticalPct}% Critical /{' '}
+            {alertPreferences.thresholds.lowWaterWarningPct}% Warning · Offline &gt;{' '}
+            {alertPreferences.thresholds.sensorOfflineSec}s · Turbidity &gt;{' '}
+            {alertPreferences.thresholds.maxTurbidityNtu} NTU
+          </p>
+        </div>
+        <span className="text-xs font-semibold text-[#00B4D8] dark:text-[#48CAE4] whitespace-nowrap">
+          Customize Triggers →
+        </span>
+      </button>
 
       {/* Category Filters */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1">

@@ -19,6 +19,7 @@ export type AppScreen =
   | 'quality'
   | 'harvesting'
   | 'notifications'
+  | 'notificationSettings'
   | 'reports';
 
 export enum SensorStatus {
@@ -71,6 +72,9 @@ export interface FiltrationStage {
   efficiencyPct: number;
   flowRateLpm: number;
   filterHealthPct: number;
+  litersProcessed: number;
+  backwashIntervalLiters: number;
+  lastBackwashAt: string;
   notes: string;
 }
 
@@ -122,16 +126,105 @@ export interface HarvestingState {
   activeStageIndex: number; // 0..5 across workflow
 }
 
+export type WeatherCondition =
+  | 'Rainy'
+  | 'Showers'
+  | 'Thunderstorm'
+  | 'Cloudy'
+  | 'Partly Cloudy'
+  | 'Sunny';
+
 export interface DailyForecastItem {
   day: string;
   dateLabel: string;
-  condition: 'Rainy' | 'Showers' | 'Thunderstorm' | 'Partly Cloudy' | 'Sunny';
+  isoDate: string;
+  condition: WeatherCondition;
+  conditionDetail: string;
+  weatherCode: number;
   rainfallMm: number;
   rainProbabilityPct: number;
   expectedCollectionLiters: number;
   predictedDemandLiters: number;
   projectedTankLiters: number;
   tempC: number;
+  tempMinC: number;
+  tempMaxC: number;
+}
+
+export interface HourlyForecastItem {
+  isoTime: string;
+  timeLabel: string;
+  temperatureC: number;
+  rainProbabilityPct: number;
+  precipitationMm: number;
+  weatherCode: number;
+  condition: WeatherCondition;
+  estimatedCollectionLiters: number;
+}
+
+export interface CurrentWeatherInfo {
+  temperatureC: number;
+  apparentTempC: number;
+  humidityPct: number;
+  windSpeedKmh: number;
+  precipitationMm: number;
+  rainProbabilityNowPct: number;
+  weatherCode: number;
+  condition: WeatherCondition;
+  conditionDetail: string;
+  isDay: boolean;
+  observationTimeIso: string;
+}
+
+export type WeatherFetchStatus =
+  | 'loading'
+  | 'live'
+  | 'outdated'
+  | 'error'
+  | 'unavailable';
+
+export interface WeatherForecastState {
+  status: WeatherFetchStatus;
+  isFetching: boolean;
+  lastSuccessfulSyncIso: string | null;
+  lastAttemptIso: string | null;
+  errorMessage: string | null;
+  isOutdated: boolean;
+  locationName: string;
+  coordinatesLabel: string;
+  current: CurrentWeatherInfo | null;
+  hourly: HourlyForecastItem[];
+  daily: DailyForecastItem[];
+}
+
+export interface ValveSchedule {
+  id: string;
+  name: string;
+  zone: keyof DistributionAllocation;
+  startTime: string;
+  durationMinutes: number;
+  targetPct: number;
+  daysLabel: string;
+  enabled: boolean;
+  lastTriggered?: string;
+}
+
+export interface SensorCalibration {
+  sensorId: string;
+  offset: number;
+  standardUsed: string;
+  lastCalibratedAt: string;
+}
+
+export interface LabRecord {
+  id: string;
+  date: string;
+  batchCode: string;
+  ph: number;
+  tds: number;
+  turbidity: number;
+  status: 'Verified' | 'Pending' | 'Expired';
+  verifier: string;
 }
 
 export interface PredictiveInsight {
@@ -210,6 +303,7 @@ export interface AlertCategoryConfig {
 
 export interface AlertPreferences {
   pushEnabled: boolean;
+  cooldownSec: number;
   lowWaterPush: boolean;
   waterQualityAlerts: boolean;
   rainfallAlerts: boolean;
@@ -225,9 +319,9 @@ export interface AlertPreferences {
     maxPh: number;
     maxTdsPpm: number;
     maxTurbidityNtu: number;
+    minUvcIntensityMwCm2: number;
     minPumpFlowLpm: number;
     minFilterHealthPct: number;
     minRainfallMmHr: number;
   };
 }
-

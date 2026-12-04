@@ -47,8 +47,6 @@ export const MonitoringScreen: React.FC = () => {
   const {
     sensors,
     esp32,
-    dataSourceMode,
-    setDataSourceMode,
     telemetryError,
     isRefreshing,
     refreshTelemetry,
@@ -63,10 +61,10 @@ export const MonitoringScreen: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold text-[#073B5C] dark:text-[#F0F7FC]">
-            Real-Time IoT Monitoring
+            Real-Time Monitoring
           </h1>
           <p className="text-sm text-slate-600 dark:text-[#94B8D0] mt-0.5">
-            Live sensor telemetry stream and ESP32 microcontroller bus diagnostics.
+            Live water tank, quality, and flow sensor readings across QCU.
           </p>
         </div>
 
@@ -91,9 +89,9 @@ export const MonitoringScreen: React.FC = () => {
         </div>
       </div>
 
-      {/* ESP32 Microcontroller & Data Source Health Panel */}
+      {/* Sensor Network Health Panel */}
       <section className="rounded-2xl bg-white dark:bg-[#0B2235] border border-slate-200/80 dark:border-[#1B3A54] p-5 shadow-[0_6px_22px_rgba(7,59,92,0.05)] dark:shadow-[0_8px_28px_rgba(0,0,0,0.32)]">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3.5">
             <div
               className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
@@ -107,58 +105,30 @@ export const MonitoringScreen: React.FC = () => {
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="font-display text-base font-semibold text-[#102A43] dark:text-[#F0F7FC]">
-                  ESP32 Controller Health
+                  Sensor Network Status
                 </h2>
                 <StatusBadge
                   status={esp32.connected ? SensorStatus.NORMAL : SensorStatus.OFFLINE}
                   compact
                 />
               </div>
-              <p className="text-xs text-slate-500 dark:text-[#94B8D0] mt-1 font-mono-nums">
-                {esp32.deviceId} · Firmware {esp32.firmwareVersion} ·{' '}
-                {dataSourceMode === 'simulated' ? 'Demo Telemetry' : 'Live Hardware'}
+              <p className="text-xs text-slate-500 dark:text-[#94B8D0] mt-1">
+                QCU Rainwater Monitoring Station · Real-time sensor stream
               </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center p-1 rounded-xl bg-[#F4F9FC] dark:bg-[#061B2B] border border-slate-200/80 dark:border-[#1B3A54]">
-              <button
-                type="button"
-                onClick={() => setDataSourceMode('simulated')}
-                className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-                  dataSourceMode === 'simulated'
-                    ? 'bg-[#073B5C] text-white dark:bg-[#00B4D8] dark:text-[#061B2B]'
-                    : 'text-slate-600 dark:text-[#94B8D0]'
-                }`}
-              >
-                Demo Mode
-              </button>
-              <button
-                type="button"
-                onClick={() => setDataSourceMode('live')}
-                className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-                  dataSourceMode === 'live'
-                    ? 'bg-[#073B5C] text-white dark:bg-[#00B4D8] dark:text-[#061B2B]'
-                    : 'text-slate-600 dark:text-[#94B8D0]'
-                }`}
-              >
-                Live ESP32
-              </button>
             </div>
           </div>
         </div>
 
-        {/* Error state if live ESP32 endpoint unreachable */}
+        {/* Error state if hardware controller is unreachable */}
         {telemetryError && (
           <div className="mt-4 rounded-xl bg-[#EF4444]/10 border border-[#EF4444]/30 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#B91C1C] dark:text-[#FCA5A5]">
             <span>{telemetryError}</span>
             <button
               type="button"
-              onClick={() => setDataSourceMode('simulated')}
+              onClick={() => void refreshTelemetry()}
               className="font-semibold underline underline-offset-2 whitespace-nowrap self-start sm:self-auto"
             >
-              Return to Demo Simulation
+              Retry Connection
             </button>
           </div>
         )}
@@ -177,19 +147,19 @@ export const MonitoringScreen: React.FC = () => {
             </p>
           </div>
           <div>
-            <span className="text-slate-500 dark:text-[#94B8D0]">MCU Uptime</span>
+            <span className="text-slate-500 dark:text-[#94B8D0]">System Uptime</span>
             <p className="mt-1 font-mono-nums font-semibold text-[#102A43] dark:text-[#F0F7FC]">
               {formatUptime(esp32.uptimeSeconds)}
             </p>
           </div>
           <div>
-            <span className="text-slate-500 dark:text-[#94B8D0]">Connected Channels</span>
+            <span className="text-slate-500 dark:text-[#94B8D0]">Active Sensors</span>
             <p className="mt-1 font-mono-nums font-semibold text-[#102A43] dark:text-[#F0F7FC]">
-              {esp32.activeSensors} / {esp32.totalSensors} Active
+              {esp32.activeSensors} / {esp32.totalSensors} Online
             </p>
           </div>
           <div>
-            <span className="text-slate-500 dark:text-[#94B8D0]">Last Heartbeat</span>
+            <span className="text-slate-500 dark:text-[#94B8D0]">Last Reading</span>
             <p className="mt-1 font-mono-nums font-semibold text-[#102A43] dark:text-[#F0F7FC]">
               {esp32.lastHeartbeat}
             </p>
@@ -277,9 +247,7 @@ export const MonitoringScreen: React.FC = () => {
                 </div>
 
                 <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-[#16344D] flex items-center justify-between text-[11px] text-slate-500 dark:text-[#94B8D0]">
-                  <span>
-                    {dataSourceMode === 'simulated' ? 'Simulated Demo' : 'Live Telemetry'}
-                  </span>
+                  <span>Normal: {sensor.minNormal}–{sensor.maxNormal} {sensor.unit}</span>
                   <span className="font-mono-nums">Updated {sensor.lastUpdated}</span>
                 </div>
               </article>
@@ -295,7 +263,7 @@ export const MonitoringScreen: React.FC = () => {
           className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#073B5C] hover:bg-[#094C75] dark:bg-[#00B4D8] dark:hover:bg-[#48CAE4] text-white dark:text-[#061B2B] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-all active:scale-[0.98]"
         >
           <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
-          Poll Sensor Bus Now
+          Refresh Sensors
         </button>
       </div>
     </div>

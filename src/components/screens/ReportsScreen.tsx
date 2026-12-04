@@ -8,10 +8,10 @@
 
 import React, { useState } from 'react';
 import {
+  ArrowLeft,
   Download,
   FileText,
   Filter,
-  Printer,
 } from 'lucide-react';
 import { useAqua } from '../../context/AquaContext';
 import { AllocationDonutChart } from '../common/Charts';
@@ -24,7 +24,7 @@ type DateRangeKey = '7d' | '30d' | 'semester';
 type HistoryTab = 'distribution' | 'quality' | 'rainfall';
 
 export const ReportsScreen: React.FC = () => {
-  const { weeklyAnalytics, allocation, tank, quality, forecast } = useAqua();
+  const { weeklyAnalytics, allocation, tank, quality, forecast, setActiveScreen } = useAqua();
   const [dateRange, setDateRange] = useState<DateRangeKey>('7d');
   const [historyTab, setHistoryTab] = useState<HistoryTab>('distribution');
   const [exportMessage, setExportMessage] = useState<string | null>(null);
@@ -97,22 +97,27 @@ export const ReportsScreen: React.FC = () => {
     setExportMessage(`Exported aquaintellect-qcu-report-${dateRange}.csv`);
   };
 
-  const handlePrintPDF = () => {
-    setExportMessage('Opening system print dialog to save formatted PDF report.');
-    window.print();
-  };
-
   return (
     <div className="space-y-6">
       {/* Header & Exports */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-[#073B5C] dark:text-[#F0F7FC]">
-            Reports &amp; Analytics
-          </h1>
-          <p className="text-sm text-slate-600 dark:text-[#94B8D0] mt-0.5">
-            QCU campus rainwater yield, conservation savings, and operational audit summaries.
-          </p>
+        <div className="flex items-start gap-3">
+          <button
+            type="button"
+            onClick={() => setActiveScreen('dashboard')}
+            aria-label="Back to Dashboard"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-white dark:bg-[#0B2235] border border-slate-200 dark:border-[#1B3A54] text-[#073B5C] dark:text-[#48CAE4] hover:border-[#00B4D8] transition-colors shrink-0"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div>
+            <h1 className="font-display text-2xl font-bold text-[#073B5C] dark:text-[#F0F7FC]">
+              Reports &amp; Analytics
+            </h1>
+            <p className="text-sm text-slate-600 dark:text-[#94B8D0] mt-0.5">
+              QCU campus rainwater yield, conservation savings, and usage summaries.
+            </p>
+          </div>
         </div>
 
         <div className="no-print flex flex-wrap items-center gap-2">
@@ -141,19 +146,10 @@ export const ReportsScreen: React.FC = () => {
           <button
             type="button"
             onClick={handleDownloadCSV}
-            className="min-h-[44px] px-4 py-2 rounded-xl bg-white dark:bg-[#0B2235] border border-slate-200 dark:border-[#1B3A54] text-xs font-semibold text-[#073B5C] dark:text-[#48CAE4] inline-flex items-center gap-1.5 hover:border-[#00B4D8] transition-colors whitespace-nowrap"
+            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#073B5C] hover:bg-[#094C75] dark:bg-[#00B4D8] dark:hover:bg-[#48CAE4] text-white dark:text-[#061B2B] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
           >
             <Download className="w-4 h-4" />
             Export CSV
-          </button>
-
-          <button
-            type="button"
-            onClick={handlePrintPDF}
-            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#073B5C] hover:bg-[#094C75] dark:bg-[#00B4D8] dark:hover:bg-[#48CAE4] text-white dark:text-[#061B2B] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
-          >
-            <Printer className="w-4 h-4" />
-            Export PDF
           </button>
         </div>
       </div>
@@ -321,7 +317,7 @@ export const ReportsScreen: React.FC = () => {
                   <td className="py-2.5 text-right font-sans">Untreated</td>
                 </tr>
                 <tr>
-                  <td className="py-2.5 pr-4 font-sans font-medium">Nov 2026 Audit Batch</td>
+                  <td className="py-2.5 pr-4 font-sans font-medium">Previous Lab Batch</td>
                   <td className="py-2.5 pr-4 text-right">7.1</td>
                   <td className="py-2.5 pr-4 text-right">136 ppm</td>
                   <td className="py-2.5 pr-4 text-right">1.2 NTU</td>
@@ -336,24 +332,35 @@ export const ReportsScreen: React.FC = () => {
               <thead>
                 <tr className="border-b border-slate-200 dark:border-[#1B3A54] text-slate-500 dark:text-[#94B8D0]">
                   <th className="py-2.5 pr-4 font-medium">Date</th>
-                  <th className="py-2.5 pr-4 font-medium">Condition</th>
-                  <th className="py-2.5 pr-4 font-medium text-right">Rainfall</th>
-                  <th className="py-2.5 font-medium text-right">Est. Tank Gain</th>
+                  <th className="py-2.5 pr-4 font-medium">Forecast Condition</th>
+                  <th className="py-2.5 pr-4 font-medium text-right">Forecast Rain</th>
+                  <th className="py-2.5 font-medium text-right">Predicted Tank Gain</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-[#16344D] font-mono-nums">
-                {forecast.map((f) => (
-                  <tr key={f.dateLabel}>
-                    <td className="py-2.5 pr-4 font-sans font-medium">
-                      {f.day}, {f.dateLabel}
-                    </td>
-                    <td className="py-2.5 pr-4 font-sans">{f.condition}</td>
-                    <td className="py-2.5 pr-4 text-right">{f.rainfallMm} mm</td>
-                    <td className="py-2.5 text-right">
-                      +{f.expectedCollectionLiters.toLocaleString()} L
+                {forecast.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={4}
+                      className="py-4 text-center font-sans text-slate-500 dark:text-[#94B8D0]"
+                    >
+                      Open-Meteo weather forecast is currently unavailable. Refresh in the Forecast tab to populate estimates.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  forecast.map((f) => (
+                    <tr key={f.dateLabel}>
+                      <td className="py-2.5 pr-4 font-sans font-medium">
+                        {f.day}, {f.dateLabel}
+                      </td>
+                      <td className="py-2.5 pr-4 font-sans">{f.condition}</td>
+                      <td className="py-2.5 pr-4 text-right">{f.rainfallMm} mm</td>
+                      <td className="py-2.5 text-right">
+                        ~+{f.expectedCollectionLiters.toLocaleString()} L
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           )}

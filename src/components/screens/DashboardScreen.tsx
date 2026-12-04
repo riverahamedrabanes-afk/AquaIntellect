@@ -6,7 +6,7 @@
  * and quick action controls.
  */
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Activity,
   ArrowUpRight,
@@ -19,6 +19,7 @@ import {
   Thermometer,
   Waves,
 } from 'lucide-react';
+import { motion } from 'motion/react';
 import { useAqua } from '../../context/AquaContext';
 import { SensorStatus } from '../../types/aqua';
 import { WeeklyAnalyticsChart } from '../common/Charts';
@@ -32,14 +33,59 @@ export const DashboardScreen: React.FC = () => {
     quality,
     harvesting,
     weeklyAnalytics,
+    weatherForecast,
     setActiveScreen,
     isRefreshing,
+    justLaunched,
   } = useAqua();
 
   const capacityPct = Math.min(
     100,
     Math.max(0, Math.round((tank.currentVolumeLiters / tank.maxCapacityLiters) * 100))
   );
+
+  // Smooth water level rise & volume count-up during the post-launch reveal
+  const [introProgress, setIntroProgress] = useState<number>(() => (justLaunched ? 0 : 1));
+
+  useEffect(() => {
+    if (!justLaunched) {
+      setIntroProgress(1);
+      return;
+    }
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) {
+      setIntroProgress(1);
+      return;
+    }
+
+    let rafId = 0;
+    const duration = 980;
+    const delayMs = 140;
+    const start = performance.now() + delayMs;
+
+    const tick = (now: number) => {
+      if (now < start) {
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
+      const t = Math.min(1, (now - start) / duration);
+      // Cubic ease-out for natural fluid settling
+      const eased = 1 - Math.pow(1 - t, 3);
+      setIntroProgress(eased);
+      if (t < 1) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [justLaunched]);
+
+  const animatedCapacityPct = Math.round(capacityPct * introProgress);
+  const animatedVolumeLiters = Math.round(tank.currentVolumeLiters * introProgress);
 
   const tankStatus: SensorStatus =
     capacityPct <= tank.criticalWaterThresholdPct
@@ -49,7 +95,7 @@ export const DashboardScreen: React.FC = () => {
       : SensorStatus.NORMAL;
 
   // Dynamic fill height in SVG tank (inner chamber height = 160px, y from 26 to 186)
-  const fillHeight = (capacityPct / 100) * 160;
+  const fillHeight = (animatedCapacityPct / 100) * 160;
   const waterSurfaceY = 186 - fillHeight;
 
   const formattedDate = new Date().toLocaleDateString('en-US', {
@@ -151,14 +197,16 @@ export const DashboardScreen: React.FC = () => {
     },
     {
       label: 'View Forecast',
-      subtitle: '7-Day Predictive Engine',
+      subtitle: weatherForecast.current
+        ? `${weatherForecast.current.temperatureC}°C · ${weatherForecast.current.rainProbabilityNowPct}% rain`
+        : 'Open-Meteo 7-Day Engine',
       Icon: CloudRain,
       screen: 'forecast' as const,
       tint: 'bg-[#073B5C]/10 dark:bg-[#48CAE4]/12 text-[#073B5C] dark:text-[#48CAE4]',
     },
     {
       label: 'Generate Report',
-      subtitle: 'PDF & CSV Analytics',
+      subtitle: 'Yield & CSV Analytics',
       Icon: FileBarChart2,
       screen: 'reports' as const,
       tint: 'bg-[#F59E0B]/12 text-[#B45309] dark:text-[#FBBF24]',
@@ -181,10 +229,17 @@ export const DashboardScreen: React.FC = () => {
     );
   }
 
+  const revealEase: [number, number, number, number] = [0.16, 1, 0.3, 1];
+
   return (
     <div className="space-y-6">
       {/* Welcome Banner */}
-      <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <motion.section
+        initial={justLaunched ? { opacity: 0, y: 12 } : false}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.42, delay: justLaunched ? 0.04 : 0, ease: revealEase }}
+        className="flex flex-col sm:flex-row sm:items-end justify-between gap-4"
+      >
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#073B5C] dark:text-[#F0F7FC] text-balance">
             Campus Water Overview
@@ -196,18 +251,42 @@ export const DashboardScreen: React.FC = () => {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm text-slate-600 dark:text-[#94B8D0]">
           <span>{formattedDate}</span>
           <span aria-hidden="true">·</span>
-          <span className="inline-flex items-center gap-1.5 font-medium text-[#073B5C] dark:text-[#48CAE4]">
-            <CloudRain className="w-4 h-4 text-[#00B4D8]" />
-            Quezon City · 28°C ·{' '}
-            {harvesting.rainDetected
-              ? `Showers (${harvesting.rainfallIntensityMmHr} mm/hr)`
-              : 'Partly Cloudy'}
-          </span>
+          <button
+            type="button"
+            onClick={() => setActiveScreen('forecast')}
+            className="inline-flex items-center gap-1.5 font-medium text-[#073B5C] dark:text-[#48CAE4] hover:underline text-left"
+          >
+            <CloudRain className="w-4 h-4 text-[#00B4D8] shrink-0" />
+            {weatherForecast.current ? (
+              <span>
+                QCU Forecast: {weatherForecast.current.temperatureC}°C ·{' '}
+                {weatherForecast.current.conditionDetail}
+                {weatherForecast.isOutdated ? ' (Outdated)' : ''}
+              </span>
+            ) : weatherForecast.isFetching ? (
+              <span>QCU Forecast: Syncing Open-Meteo...</span>
+            ) : (
+              <span>QCU Forecast: Unavailable</span>
+            )}
+          </button>
+          {harvesting.rainDetected && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1 font-medium text-[#059669] dark:text-[#34D399]">
+                Rain Sensor: {harvesting.rainfallIntensityMmHr} mm/hr
+              </span>
+            </>
+          )}
         </div>
-      </section>
+      </motion.section>
 
       {/* Main Smart Water Tank Hero Card */}
-      <section className="rounded-3xl bg-gradient-to-br from-[#073B5C] via-[#08466D] to-[#062942] dark:from-[#0B253B] dark:via-[#0D2E4A] dark:to-[#071929] text-white p-5 sm:p-7 shadow-[0_18px_45px_rgba(7,59,92,0.22)] dark:shadow-[0_18px_45px_rgba(0,0,0,0.45)] border border-white/10 dark:border-[#1E4466]">
+      <motion.section
+        initial={justLaunched ? { opacity: 0, y: 18, scale: 0.985 } : false}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.5, delay: justLaunched ? 0.1 : 0, ease: revealEase }}
+        className="rounded-3xl bg-gradient-to-br from-[#073B5C] via-[#08466D] to-[#062942] dark:from-[#0B253B] dark:via-[#0D2E4A] dark:to-[#071929] text-white p-5 sm:p-7 shadow-[0_18px_45px_rgba(7,59,92,0.22)] dark:shadow-[0_18px_45px_rgba(0,0,0,0.45)] border border-white/10 dark:border-[#1E4466]"
+      >
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
           {/* Animated Smart Water Tank Visual */}
           <div className="md:col-span-5 flex flex-col items-center justify-center">
@@ -273,11 +352,11 @@ export const DashboardScreen: React.FC = () => {
                     width="132"
                     height={fillHeight + 10}
                     fill="url(#waterFill)"
-                    className="transition-all duration-700"
+                    className={justLaunched ? undefined : 'transition-all duration-700'}
                   />
 
                   {/* Animated Wave Layers */}
-                  {capacityPct > 2 && (
+                  {animatedCapacityPct > 2 && (
                     <g transform={`translate(0, ${waterSurfaceY - 8})`}>
                       <g className="animate-wave-slow">
                         <path
@@ -367,7 +446,7 @@ export const DashboardScreen: React.FC = () => {
                 </p>
                 <div className="mt-1.5 flex items-baseline gap-3">
                   <span className="font-mono-nums text-4xl sm:text-5xl font-bold tracking-tight">
-                    {capacityPct}%
+                    {animatedCapacityPct}%
                   </span>
                   <span className="text-sm sm:text-base text-white/80 font-medium">
                     Capacity
@@ -378,7 +457,7 @@ export const DashboardScreen: React.FC = () => {
             </div>
 
             <div className="font-mono-nums text-lg sm:text-xl font-semibold text-white/95">
-              {tank.currentVolumeLiters.toLocaleString()} L{' '}
+              {animatedVolumeLiters.toLocaleString()} L{' '}
               <span className="text-white/55 font-normal">
                 / {tank.maxCapacityLiters.toLocaleString()} L
               </span>
@@ -388,14 +467,16 @@ export const DashboardScreen: React.FC = () => {
             <div className="space-y-1.5">
               <div className="h-2.5 w-full rounded-full bg-white/15 overflow-hidden">
                 <div
-                  className={`h-full rounded-full transition-all duration-700 ${
+                  className={`h-full rounded-full ${
+                    justLaunched ? '' : 'transition-all duration-700'
+                  } ${
                     tankStatus === SensorStatus.CRITICAL
                       ? 'bg-[#EF4444]'
                       : tankStatus === SensorStatus.WARNING
                       ? 'bg-[#F59E0B]'
                       : 'bg-gradient-to-r from-[#00B4D8] to-[#10B981]'
                   }`}
-                  style={{ width: `${capacityPct}%` }}
+                  style={{ width: `${animatedCapacityPct}%` }}
                 />
               </div>
               <div className="flex items-center justify-between text-[11px] text-white/75 font-mono-nums">
@@ -426,10 +507,15 @@ export const DashboardScreen: React.FC = () => {
             </div>
           </div>
         </div>
-      </section>
+      </motion.section>
 
       {/* Water Statistics Grid */}
-      <section aria-labelledby="water-stats-heading">
+      <motion.section
+        aria-labelledby="water-stats-heading"
+        initial={justLaunched ? { opacity: 0, y: 16 } : false}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.45, delay: justLaunched ? 0.24 : 0, ease: revealEase }}
+      >
         <h2
           id="water-stats-heading"
           className="font-display text-base sm:text-lg font-semibold text-[#102A43] dark:text-[#F0F7FC] mb-3"
@@ -437,9 +523,16 @@ export const DashboardScreen: React.FC = () => {
           Water Statistics
         </h2>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-          {stats.map((stat) => (
-            <div
+          {stats.map((stat, idx) => (
+            <motion.div
               key={stat.label}
+              initial={justLaunched ? { opacity: 0, y: 14 } : false}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{
+                duration: 0.4,
+                delay: justLaunched ? 0.26 + idx * 0.05 : 0,
+                ease: revealEase,
+              }}
               className="rounded-2xl bg-white dark:bg-[#0B2235] border border-slate-200/80 dark:border-[#1B3A54] p-4 shadow-[0_4px_18px_rgba(7,59,92,0.04)] dark:shadow-[0_6px_22px_rgba(0,0,0,0.3)]"
             >
               <p className="text-xs font-medium text-slate-500 dark:text-[#94B8D0] leading-snug">
@@ -451,13 +544,18 @@ export const DashboardScreen: React.FC = () => {
               <p className="mt-1 text-[11px] text-slate-500 dark:text-[#7FA4BF] truncate">
                 {stat.sub}
               </p>
-            </div>
+            </motion.div>
           ))}
         </div>
-      </section>
+      </motion.section>
 
       {/* Quick Actions */}
-      <section aria-labelledby="quick-actions-heading">
+      <motion.section
+        aria-labelledby="quick-actions-heading"
+        initial={justLaunched ? { opacity: 0, y: 16 } : false}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.45, delay: justLaunched ? 0.42 : 0, ease: revealEase }}
+      >
         <h2
           id="quick-actions-heading"
           className="font-display text-base sm:text-lg font-semibold text-[#102A43] dark:text-[#F0F7FC] mb-3"
@@ -465,12 +563,19 @@ export const DashboardScreen: React.FC = () => {
           Quick Actions
         </h2>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {quickActions.map((action) => {
+          {quickActions.map((action, idx) => {
             const Icon = action.Icon;
             return (
-              <button
+              <motion.button
                 key={action.label}
                 type="button"
+                initial={justLaunched ? { opacity: 0, y: 14 } : false}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  duration: 0.38,
+                  delay: justLaunched ? 0.44 + idx * 0.045 : 0,
+                  ease: revealEase,
+                }}
                 onClick={() => setActiveScreen(action.screen)}
                 className="min-h-[76px] text-left rounded-2xl bg-white dark:bg-[#0B2235] border border-slate-200/80 dark:border-[#1B3A54] p-4 shadow-[0_4px_16px_rgba(7,59,92,0.04)] dark:shadow-[0_6px_22px_rgba(0,0,0,0.28)] hover:border-[#00B4D8]/60 dark:hover:border-[#48CAE4]/60 transition-all active:scale-[0.98] flex items-center gap-3.5"
               >
@@ -487,14 +592,19 @@ export const DashboardScreen: React.FC = () => {
                     {action.subtitle}
                   </p>
                 </div>
-              </button>
+              </motion.button>
             );
           })}
         </div>
-      </section>
+      </motion.section>
 
       {/* Weekly Consumption Analytics + Real-Time System Overview */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+      <motion.div
+        initial={justLaunched ? { opacity: 0, y: 18 } : false}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.48, delay: justLaunched ? 0.56 : 0, ease: revealEase }}
+        className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch"
+      >
         {/* Interactive Weekly Consumption Chart */}
         <section className="lg:col-span-7 rounded-2xl bg-white dark:bg-[#0B2235] border border-slate-200/80 dark:border-[#1B3A54] p-5 shadow-[0_4px_18px_rgba(7,59,92,0.04)] dark:shadow-[0_6px_24px_rgba(0,0,0,0.3)] flex flex-col justify-between">
           <div className="flex items-start justify-between gap-3 mb-4">
@@ -533,9 +643,16 @@ export const DashboardScreen: React.FC = () => {
             </button>
           </div>
           <div className="divide-y divide-slate-100 dark:divide-[#16344D]">
-            {systemItems.map((item) => (
-              <div
+            {systemItems.map((item, idx) => (
+              <motion.div
                 key={item.name}
+                initial={justLaunched ? { opacity: 0, x: 10 } : false}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{
+                  duration: 0.34,
+                  delay: justLaunched ? 0.62 + idx * 0.04 : 0,
+                  ease: revealEase,
+                }}
                 className="py-2.5 flex items-center justify-between gap-3"
               >
                 <div className="min-w-0">
@@ -547,7 +664,7 @@ export const DashboardScreen: React.FC = () => {
                   </p>
                 </div>
                 <StatusBadge status={item.status} compact />
-              </div>
+              </motion.div>
             ))}
           </div>
           <div className="mt-3 pt-3 border-t border-slate-100 dark:border-[#16344D] flex items-center justify-between text-xs text-slate-500 dark:text-[#94B8D0]">
@@ -561,7 +678,7 @@ export const DashboardScreen: React.FC = () => {
             </span>
           </div>
         </section>
-      </div>
+      </motion.div>
     </div>
   );
 };

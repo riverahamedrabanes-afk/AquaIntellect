@@ -6,9 +6,10 @@
  * Verification + Safety Lock Governance.
  */
 
-import React, { useState } from 'react';
+import React from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   ArrowRight,
   CheckCircle2,
   FlaskConical,
@@ -20,12 +21,10 @@ import {
   Unlock,
 } from 'lucide-react';
 import { useAqua } from '../../context/AquaContext';
-import { ConfirmModal } from '../common/ConfirmModal';
 import { StatusBadge } from '../common/StatusBadge';
 
 export const WaterQualityScreen: React.FC = () => {
-  const { quality, tank, toggleLabVerification, toggleUvcLamp, setActiveScreen } = useAqua();
-  const [confirmLabModal, setConfirmLabModal] = useState<'verify' | 'revoke' | null>(null);
+  const { quality, tank, setActiveScreen } = useAqua();
 
   const comparisons = [
     {
@@ -53,7 +52,15 @@ export const WaterQualityScreen: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => setActiveScreen('monitoring')}
+          aria-label="Back to Monitoring"
+          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-white dark:bg-[#0B2235] border border-slate-200 dark:border-[#1B3A54] text-[#073B5C] dark:text-[#48CAE4] hover:border-[#00B4D8] transition-colors shrink-0"
+        >
+          <ArrowLeft className="w-5 h-5" />
+        </button>
         <div>
           <h1 className="font-display text-2xl font-bold text-[#073B5C] dark:text-[#F0F7FC]">
             Water Quality &amp; Safety
@@ -62,13 +69,6 @@ export const WaterQualityScreen: React.FC = () => {
             Multi-stage treatment performance, PNSDW compliance, and potable safety interlocks.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setActiveScreen('monitoring')}
-          className="min-h-[44px] px-4 py-2 rounded-xl bg-white dark:bg-[#0B2235] border border-slate-200 dark:border-[#1B3A54] text-xs font-semibold text-[#073B5C] dark:text-[#48CAE4] hover:border-[#00B4D8] transition-colors self-start sm:self-auto whitespace-nowrap"
-        >
-          Back to Telemetry
-        </button>
       </div>
 
       {/* Potable Dispensing Safety Lock Banner */}
@@ -116,26 +116,6 @@ export const WaterQualityScreen: React.FC = () => {
                 Safety Policy: Sensor readings alone never authorize drinking water classification without external laboratory microbiological verification.
               </p>
             </div>
-          </div>
-
-          <div className="shrink-0">
-            {quality.labVerificationStatus === 'Verified' ? (
-              <button
-                type="button"
-                onClick={() => setConfirmLabModal('revoke')}
-                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-white dark:bg-[#0B2235] border border-slate-300 dark:border-[#1B3A54] text-xs font-semibold text-[#DC2626] dark:text-[#F87171] hover:bg-red-50 dark:hover:bg-[#12304A] transition-colors whitespace-nowrap"
-              >
-                Reset Lab Verification
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmLabModal('verify')}
-                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#073B5C] hover:bg-[#094C75] dark:bg-[#00B4D8] dark:hover:bg-[#48CAE4] text-white dark:text-[#061B2B] text-xs font-semibold transition-colors whitespace-nowrap"
-              >
-                Log Lab Verification Pass
-              </button>
-            )}
           </div>
         </div>
       </section>
@@ -385,48 +365,8 @@ export const WaterQualityScreen: React.FC = () => {
               </div>
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={toggleUvcLamp}
-            className={`mt-5 w-full min-h-[44px] px-4 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
-              quality.uvcActive
-                ? 'border border-slate-200 dark:border-[#1B3A54] text-slate-700 dark:text-[#C5DCEE] hover:bg-slate-50 dark:hover:bg-[#12304A]'
-                : 'bg-[#073B5C] dark:bg-[#00B4D8] text-white dark:text-[#061B2B]'
-            }`}
-          >
-            {quality.uvcActive ? 'Turn Off UV-C Reactor' : 'Enable UV-C Reactor'}
-          </button>
         </section>
       </div>
-
-      {/* Confirmation Modal for Lab Verification */}
-      <ConfirmModal
-        open={confirmLabModal !== null}
-        title={
-          confirmLabModal === 'verify'
-            ? 'Confirm QCU Lab Verification'
-            : 'Reset Laboratory Verification'
-        }
-        description={
-          confirmLabModal === 'verify'
-            ? 'Confirm that accredited microbiological tests (Total Coliform & E. coli) passed PNSDW 2017 standards. This will unlock the potable water dispensing valve if all inline sensors and UV-C checks also pass.'
-            : 'Resetting laboratory verification will immediately engage the Potable Dispensing Safety Lock and block potable water valve flow.'
-        }
-        confirmLabel={confirmLabModal === 'verify' ? 'Approve PNSDW Pass' : 'Engage Safety Lock'}
-        variant={confirmLabModal === 'verify' ? 'primary' : 'warning'}
-        details={[
-          { label: 'Filtered pH', value: `${quality.filteredPh} pH` },
-          { label: 'Filtered TDS', value: `${quality.filteredTds} ppm` },
-          { label: 'Filtered Turbidity', value: `${quality.filteredTurbidity} NTU` },
-          { label: 'UV-C Reactor', value: quality.uvcActive ? 'Active (42.5 mW/cm²)' : 'Offline' },
-        ]}
-        onConfirm={() => {
-          toggleLabVerification(confirmLabModal === 'verify');
-          setConfirmLabModal(null);
-        }}
-        onCancel={() => setConfirmLabModal(null)}
-      />
     </div>
   );
 };

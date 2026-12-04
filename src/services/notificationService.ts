@@ -24,6 +24,8 @@ export interface TelemetrySnapshot {
   esp32: ESP32Health;
   harvesting: HarvestingState;
   filtrationStages: FiltrationStage[];
+  uvcActive: boolean;
+  uvcIntensityMwCm2: number;
 }
 
 export interface DispatchedAlertPayload {
@@ -99,6 +101,10 @@ class NotificationManagementService {
     this.activeBreaches.delete(ruleKey);
   }
 
+  public resetAllBreaches(): void {
+    this.activeBreaches.clear();
+  }
+
   /**
    * Evaluates a live telemetry snapshot against all enabled alert categories
    * and custom threshold settings, emitting alerts to registered listeners.
@@ -109,8 +115,12 @@ class NotificationManagementService {
   ): DispatchedAlertPayload[] {
     const emitted: DispatchedAlertPayload[] = [];
     const now = Date.now();
+    const configuredCooldownMs = Math.max(5, preferences.cooldownSec || 45) * 1000;
 
-    const triggerIfReady = (payload: DispatchedAlertPayload, cooldownMs = this.defaultCooldownMs) => {
+    const triggerIfReady = (
+      payload: DispatchedAlertPayload,
+      cooldownMs = configuredCooldownMs
+    ) => {
       const lastFired = this.activeBreaches.get(payload.ruleKey);
       if (lastFired !== undefined && now - lastFired < cooldownMs) {
         return;
@@ -120,7 +130,8 @@ class NotificationManagementService {
       this.listeners.forEach((cb) => cb(payload));
     };
 
-    const { tank, sensors, esp32, harvesting, filtrationStages } = snapshot;
+    const { tank, sensors, esp32, harvesting, filtrationStages, uvcActive, uvcIntensityMwCm2 } =
+      snapshot;
     const t = preferences.thresholds;
     const tankPct = Math.round((tank.currentVolumeLiters / Math.max(1, tank.maxCapacityLiters)) * 100);
 
@@ -212,6 +223,22 @@ class NotificationManagementService {
         });
       } else {
         this.clearBreach('quality-turbidity');
+      }
+
+      if (!uvcActive || uvcIntensityMwCm2 < t.minUvcIntensityMwCm2) {
+        triggerIfReady({
+          ruleKey: 'quality-uvc',
+          category: 'Water Quality Alerts',
+          severity: 'critical',
+          title: !uvcActive
+            ? 'UV-C Disinfection Offline'
+            : `UV-C Dose Drop (${uvcIntensityMwCm2} mW/cm²)`,
+          message: !uvcActive
+            ? 'UV-C reactor is inactive. Potable water dispensing is blocked for safety.'
+            : `UV-C intensity (${uvcIntensityMwCm2} mW/cm²) dropped below ${t.minUvcIntensityMwCm2} mW/cm² minimum.`,
+        });
+      } else {
+        this.clearBreach('quality-uvc');
       }
     }
 

@@ -1,0 +1,33 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bgGrad" x1="48" y1="32" x2="464" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B4F78" />
+      <stop offset="45%" stop-color="#073B5C" />
+      <stop offset="100%" stop-color="#0096C7" />
+    </linearGradient>
+    <linearGradient id="dropGrad" x1="160" y1="100" x2="352" y2="412" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.95" />
+      <stop offset="50%" stop-color="#90E0EF" stop-opacity="0.65" />
+      <stop offset="100%" stop-color="#48CAE4" stop-opacity="0.35" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bgGrad)" />
+  <path
+    d="M256 92C256 92 146 216 146 294C146 354.751 195.249 404 256 404C316.751 404 366 354.751 366 294C366 216 256 92 256 92Z"
+    fill="url(#dropGrad)"
+    fill-opacity="0.28"
+    stroke="#FFFFFF"
+    stroke-width="18"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M256 208V296M256 296L298 332M256 296L214 330"
+    stroke="#90E0EF"
+    stroke-width="18"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <circle cx="256" cy="196" r="15" fill="#FFFFFF" />
+  <circle cx="304" cy="336" r="13" fill="#90E0EF" />
+  <circle cx="208" cy="334" r="13" fill="#10B981" />
+</svg>

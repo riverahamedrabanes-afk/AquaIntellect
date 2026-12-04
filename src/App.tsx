@@ -5,34 +5,48 @@
  * Quezon City University.
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import { AquaProvider, useAqua } from './context/AquaContext';
+import { CinematicLaunch } from './components/launch/CinematicLaunch';
 import { AppShell } from './components/layout/AppShell';
 import { DashboardScreen } from './components/screens/DashboardScreen';
 import { DistributionScreen } from './components/screens/DistributionScreen';
 import { ForecastScreen } from './components/screens/ForecastScreen';
 import { HarvestingScreen } from './components/screens/HarvestingScreen';
 import { MonitoringScreen } from './components/screens/MonitoringScreen';
+import { NotificationSettingsScreen } from './components/screens/NotificationSettingsScreen';
 import { NotificationsScreen } from './components/screens/NotificationsScreen';
 import { ReportsScreen } from './components/screens/ReportsScreen';
 import { SettingsScreen } from './components/screens/SettingsScreen';
 import { WaterQualityScreen } from './components/screens/WaterQualityScreen';
 
 const ScreenRouter: React.FC = () => {
-  const { activeScreen } = useAqua();
+  const { activeScreen, launchComplete, completeLaunch } = useAqua();
+  const [showLaunchOverlay, setShowLaunchOverlay] = useState(true);
 
   return (
-    <AppShell>
-      {activeScreen === 'dashboard' && <DashboardScreen />}
-      {activeScreen === 'monitoring' && <MonitoringScreen />}
-      {activeScreen === 'distribution' && <DistributionScreen />}
-      {activeScreen === 'forecast' && <ForecastScreen />}
-      {activeScreen === 'settings' && <SettingsScreen />}
-      {activeScreen === 'quality' && <WaterQualityScreen />}
-      {activeScreen === 'harvesting' && <HarvestingScreen />}
-      {activeScreen === 'notifications' && <NotificationsScreen />}
-      {activeScreen === 'reports' && <ReportsScreen />}
-    </AppShell>
+    <>
+      {launchComplete && (
+        <AppShell>
+          {activeScreen === 'dashboard' && <DashboardScreen />}
+          {activeScreen === 'monitoring' && <MonitoringScreen />}
+          {activeScreen === 'distribution' && <DistributionScreen />}
+          {activeScreen === 'forecast' && <ForecastScreen />}
+          {activeScreen === 'settings' && <SettingsScreen />}
+          {activeScreen === 'quality' && <WaterQualityScreen />}
+          {activeScreen === 'harvesting' && <HarvestingScreen />}
+          {activeScreen === 'notifications' && <NotificationsScreen />}
+          {activeScreen === 'notificationSettings' && <NotificationSettingsScreen />}
+          {activeScreen === 'reports' && <ReportsScreen />}
+        </AppShell>
+      )}
+      {showLaunchOverlay && (
+        <CinematicLaunch
+          onRevealDashboard={completeLaunch}
+          onFinished={() => setShowLaunchOverlay(false)}
+        />
+      )}
+    </>
   );
 };
 

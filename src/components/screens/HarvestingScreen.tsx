@@ -7,6 +7,7 @@
 
 import React, { useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   CloudRain,
   Database,
@@ -55,13 +56,23 @@ export const HarvestingScreen: React.FC = () => {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-[#073B5C] dark:text-[#F0F7FC]">
-            Automated Rainwater Harvesting
-          </h1>
-          <p className="text-sm text-slate-600 dark:text-[#94B8D0] mt-0.5">
-            Real-time roof catchment, first-flush diversion, and automated intake pipeline.
-          </p>
+        <div className="flex items-start gap-3">
+          <button
+            type="button"
+            onClick={() => setActiveScreen('dashboard')}
+            aria-label="Back to Dashboard"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-white dark:bg-[#0B2235] border border-slate-200 dark:border-[#1B3A54] text-[#073B5C] dark:text-[#48CAE4] hover:border-[#00B4D8] transition-colors shrink-0"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div>
+            <h1 className="font-display text-2xl font-bold text-[#073B5C] dark:text-[#F0F7FC]">
+              Automated Rainwater Harvesting
+            </h1>
+            <p className="text-sm text-slate-600 dark:text-[#94B8D0] mt-0.5">
+              Real-time roof catchment, first-flush diversion, and automated intake pipeline.
+            </p>
+          </div>
         </div>
 
         {/* Operating Mode Switcher */}
