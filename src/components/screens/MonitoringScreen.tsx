@@ -167,13 +167,15 @@ export const MonitoringScreen: React.FC = () => {
         </div>
       </section>
 
-      {/* Interactive Recharts Multi-Timeframe Explorer */}
+      {/* Interactive Recharts Live Streaming & Multi-Timeframe Explorer */}
       <InteractiveTelemetryChart
-        title="Sensor & Consumption Trend Explorer"
-        subtitle="Switch Daily, Weekly, or Monthly views · Pinch or drag brush to zoom"
-        defaultTimeframe="daily"
+        title="Live Sensor Stream & Trend Explorer"
+        subtitle="Real-time streaming telemetry · Switch Line/Bar or filter Daily, Weekly, and Monthly history"
+        defaultTimeframe="live"
         defaultMetricGroup="quality"
-        height={280}
+        defaultChartType="line"
+        allowLiveStream
+        height={290}
       />
 
       {/* Individual Sensor Cards Grid */}

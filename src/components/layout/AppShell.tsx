@@ -47,7 +47,7 @@ const SCREEN_TITLES: Record<AppScreen, string> = {
   dashboard: 'System Overview',
   monitoring: 'Real-Time Telemetry',
   distribution: 'Smart Distribution',
-  forecast: 'Predictive Engine',
+  forecast: 'Predictive Water Allocation',
   settings: 'System Settings',
   quality: 'Water Quality & Safety',
   harvesting: 'Rainwater Harvesting',

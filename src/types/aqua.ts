@@ -235,6 +235,25 @@ export interface PredictiveInsight {
   recommendedAction?: string;
 }
 
+export interface AiWaterInsightItem {
+  id: string;
+  title: string;
+  detail: string;
+  severity: 'info' | 'warning' | 'action';
+  impactLabel: string;
+  timeframe: string;
+}
+
+export interface AiWaterAllocationAnalysis {
+  generatedAtIso: string;
+  model: string;
+  strategyLabel: string;
+  executiveSummary: string;
+  insights: AiWaterInsightItem[];
+  recommendedAllocation: DistributionAllocation;
+  reserveRationale: string;
+}
+
 export type AlertCategory =
   | 'Critical Alerts'
   | 'Water Quality Alerts'
@@ -293,7 +312,9 @@ export interface TankConfig {
   dailyConsumptionLiters: number;
 }
 
-export type TimeframeView = 'daily' | 'weekly' | 'monthly';
+export type TimeframeView = 'live' | 'daily' | 'weekly' | 'monthly';
+
+export type ChartStyleType = 'line' | 'bar';
 
 export type AnalyticsMetricGroup = 'consumption' | 'quality';
 
