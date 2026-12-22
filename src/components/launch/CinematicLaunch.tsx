@@ -1,12 +1,10 @@
 /**
  * @file CinematicLaunch.tsx
- * @description Bespoke, physics-driven pre-launch and cinematic opening
- * experience for AquaIntellect. Features an interactive 3D-tilting glass app
- * icon with live sloshing liquid inside its glowing droplet, a 60fps HTML5
- * Canvas caustic light-shaft, hydro-ripple, and aquatic particle engine,
- * continuous droplet-to-flowing-water wave metamorphosis, an orbiting SVG
- * crest progress reveal with "Smarter Water. Sustainable Future.", and a
- * seamless liquid dissolve into the staggered dashboard reveal.
+ * @description Smooth, GPU-composited pre-launch and cinematic opening
+ * experience for AquaIntellect. Optimized for locked 60–120fps on mobile and
+ * desktop: delta-time canvas physics, zero React re-renders during the loading
+ * reveal (driven via direct SVG/DOM refs), soft radial gradients without heavy
+ * blur() repaints, pre-mounted dashboard handoff, and fluid overlapping easing.
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -16,7 +14,9 @@ import { AnimatePresence, motion } from 'motion/react';
 type LaunchPhase = 'idle' | 'ignite' | 'flow' | 'reveal' | 'dissolve';
 
 interface CinematicLaunchProps {
-  /** Called right as the exit dissolve begins so the dashboard can stagger in beneath */
+  /** Called while the opaque wave curtain covers the screen so AppShell pre-mounts stutter-free */
+  onPrepareDashboard?: () => void;
+  /** Called right as the exit dissolve begins so the dashboard reveals beneath */
   onRevealDashboard: () => void;
   /** Called once the exit dissolve finishes so the launch overlay unmounts */
   onFinished: () => void;
@@ -48,12 +48,16 @@ interface CanvasRipple {
   echo?: boolean;
 }
 
+const RING_RADIUS = 50;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+const FLUID_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+
 export const CinematicLaunch: React.FC<CinematicLaunchProps> = ({
+  onPrepareDashboard,
   onRevealDashboard,
   onFinished,
 }) => {
   const [phase, setPhase] = useState<LaunchPhase>('idle');
-  const [loadPct, setLoadPct] = useState(0);
   const [tilt, setTilt] = useState({ rx: 0, ry: 0, gx: 50, gy: 35 });
   const [isPressed, setIsPressed] = useState(false);
   const [isReturningUser] = useState<boolean>(() => {
@@ -66,6 +70,11 @@ export const CinematicLaunch: React.FC<CinematicLaunchProps> = ({
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const iconButtonRef = useRef<HTMLButtonElement | null>(null);
+  const ringCircleRef = useRef<SVGCircleElement | null>(null);
+  const beadRef = useRef<SVGCircleElement | null>(null);
+  const progressBarRef = useRef<HTMLDivElement | null>(null);
+  const pctLabelRef = useRef<HTMLSpanElement | null>(null);
+
   const phaseRef = useRef<LaunchPhase>('idle');
   const triggeredRef = useRef(false);
   const skippedRef = useRef(false);
@@ -89,22 +98,23 @@ export const CinematicLaunch: React.FC<CinematicLaunchProps> = ({
     };
   }, []);
 
-  // 60fps Canvas: Volumetric Caustics, Circular Refraction Ripples & Aquatic Particles
+  // Delta-time normalized Canvas: Volumetric Caustics, Ripples & Particles
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { alpha: true });
     if (!ctx) return;
 
     let animId = 0;
     let width = window.innerWidth;
     let height = window.innerHeight;
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const isNarrow = () => width < 640;
 
     const resize = () => {
       width = window.innerWidth;
       height = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const cap = isNarrow() ? 1.75 : 2;
+      const dpr = Math.min(window.devicePixelRatio || 1, cap);
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       canvas.style.width = `${width}px`;
@@ -112,7 +122,7 @@ export const CinematicLaunch: React.FC<CinematicLaunchProps> = ({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     resize();
-    window.addEventListener('resize', resize);
+    window.addEventListener('resize', resize, { passive: true });
 
     const particles: WaterParticle[] = [];
     const ripples: CanvasRipple[] = [];
@@ -128,31 +138,27 @@ export const CinematicLaunch: React.FC<CinematicLaunchProps> = ({
     const spawnAmbient = (initial = false) => {
       const cx = width * 0.5;
       const spreadX = width * 0.48;
-      const isBokeh = Math.random() < 0.16;
+      const isBokeh = Math.random() < 0.14;
       particles.push({
         x: cx + (Math.random() - 0.5) * spreadX * 2,
         y: initial ? Math.random() * height : height + 16,
-        vx: (Math.random() - 0.5) * 0.2,
-        vy: -(0.24 + Math.random() * 0.52),
-        radius: isBokeh ? 5 + Math.random() * 7 : 1 + Math.random() * 2.3,
-        alpha: isBokeh ? 0.06 + Math.random() * 0.08 : 0.18 + Math.random() * 0.45,
+        vx: (Math.random() - 0.5) * 0.18,
+        vy: -(0.22 + Math.random() * 0.46),
+        radius: isBokeh ? 5 + Math.random() * 6 : 1 + Math.random() * 2.1,
+        alpha: isBokeh ? 0.05 + Math.random() * 0.07 : 0.18 + Math.random() * 0.42,
         hue: pickHue(),
         life: initial ? Math.random() * 220 : 0,
-        maxLife: 240 + Math.random() * 240,
+        maxLife: 240 + Math.random() * 220,
         wobblePhase: Math.random() * Math.PI * 2,
-        wobbleSpeed: 0.015 + Math.random() * 0.024,
+        wobbleSpeed: 0.014 + Math.random() * 0.022,
         bokeh: isBokeh,
       });
     };
 
-    for (let i = 0; i < (reducedMotionRef.current ? 14 : 42); i++) {
+    const ambientCount = reducedMotionRef.current ? 12 : isNarrow() ? 26 : 36;
+    for (let i = 0; i < ambientCount; i++) {
       spawnAmbient(true);
     }
-
-    let frame = 0;
-    let lastIdleRippleFrame = -60;
-    let burstFired = false;
-    let flowBubblesFired = false;
 
     const getColor = (hue: WaterParticle['hue'], alpha: number) => {
       switch (hue) {
@@ -168,196 +174,214 @@ export const CinematicLaunch: React.FC<CinematicLaunchProps> = ({
       }
     };
 
-    const render = () => {
-      frame += 1;
-      const time = frame * 0.016;
+    let lastNow = performance.now();
+    let elapsedSec = 0;
+    let lastIdleRippleSec = -1.1;
+    let igniteStartedAtSec: number | null = null;
+    let igniteRingsSpawned = 0;
+    let burstFired = false;
+    let flowBubblesFired = false;
+
+    const render = (now: number) => {
+      // Smooth delta time normalized to 60fps frames, clamped to avoid jumps after tab switches
+      const rawDtMs = now - lastNow;
+      lastNow = now;
+      const dt = Math.min(rawDtMs / 16.6667, 2.2);
+      elapsedSec += rawDtMs / 1000;
+
       ctx.clearRect(0, 0, width, height);
       const currentPhase = phaseRef.current;
 
       // 1. Subtle Volumetric Underwater Light Shafts
       if (!reducedMotionRef.current) {
         ctx.save();
-        const beamCount = 4;
+        const beamCount = isNarrow() ? 3 : 4;
+        const intensity =
+          currentPhase === 'flow' || currentPhase === 'reveal' ? 0.05 : 0.03;
         for (let b = 0; b < beamCount; b++) {
-          const sway = Math.sin(time * 0.45 + b * 1.4) * 32;
-          const baseX = width * (0.18 + b * 0.22) + sway;
-          const beamW = Math.max(70, width * 0.12);
-          const grad = ctx.createLinearGradient(baseX, 0, baseX - 90, height * 0.88);
-          const intensity =
-            currentPhase === 'flow' || currentPhase === 'reveal' ? 0.055 : 0.032;
+          const sway = Math.sin(elapsedSec * 0.42 + b * 1.45) * 28;
+          const baseX = width * (0.2 + b * (0.6 / Math.max(1, beamCount - 1))) + sway;
+          const beamW = Math.max(64, width * 0.12);
+          const grad = ctx.createLinearGradient(baseX, 0, baseX - 80, height * 0.88);
           grad.addColorStop(0, `rgba(144, 224, 239, ${intensity})`);
-          grad.addColorStop(0.55, `rgba(0, 180, 216, ${intensity * 0.45})`);
+          grad.addColorStop(0.55, `rgba(0, 180, 216, ${intensity * 0.42})`);
           grad.addColorStop(1, 'rgba(0, 180, 216, 0)');
           ctx.fillStyle = grad;
           ctx.beginPath();
           ctx.moveTo(baseX - beamW * 0.35, 0);
           ctx.lineTo(baseX + beamW * 0.45, 0);
-          ctx.lineTo(baseX + beamW * 0.9 - 140, height * 0.92);
-          ctx.lineTo(baseX - beamW * 0.9 - 140, height * 0.92);
+          ctx.lineTo(baseX + beamW * 0.9 - 130, height * 0.92);
+          ctx.lineTo(baseX - beamW * 0.9 - 130, height * 0.92);
           ctx.closePath();
           ctx.fill();
         }
         ctx.restore();
       }
 
-      // Drain any interactive touch/pointer ripples on the background surface
+      // Interactive pointer ripples
       while (pendingRippleRef.current.length > 0) {
         const pt = pendingRippleRef.current.shift()!;
         ripples.push({
           x: pt.x,
           y: pt.y,
           radius: 6,
-          maxRadius: 150,
-          speed: 2.3,
+          maxRadius: 145,
+          speed: 2.6,
           alpha: 0.42,
           lineWidth: 1.5,
           echo: true,
         });
       }
 
-      // Gentle ambient circular ripples radiating from center icon while idle
+      // Ambient circular ripple while idle
       if (
         currentPhase === 'idle' &&
         !reducedMotionRef.current &&
-        frame - lastIdleRippleFrame >= 78
+        elapsedSec - lastIdleRippleSec >= 1.55
       ) {
-        lastIdleRippleFrame = frame;
+        lastIdleRippleSec = elapsedSec;
         ripples.push({
           x: width * 0.5,
           y: height * 0.46,
-          radius: 58,
+          radius: 56,
           maxRadius: Math.min(width, height) * 0.44,
           speed: 1.25,
-          alpha: 0.36,
-          lineWidth: 1.4,
+          alpha: 0.34,
+          lineWidth: 1.35,
           echo: true,
         });
       }
 
-      // Ignition multi-band shockwave rings + radial droplet particle burst
-      if (currentPhase === 'ignite' && !burstFired && !reducedMotionRef.current) {
-        burstFired = true;
+      // Staggered shockwave rings + radial burst (spread across frames for silky smoothness)
+      if (currentPhase === 'ignite' && !reducedMotionRef.current) {
         const cx = width * 0.5;
         const cy = height * 0.46;
-        const maxDiag = Math.hypot(width, height) * 0.65;
+        const maxDiag = Math.hypot(width, height) * 0.62;
 
-        [0, 1, 2, 3, 4].forEach((idx) => {
+        if (igniteStartedAtSec === null) {
+          igniteStartedAtSec = elapsedSec;
+        }
+        const sinceIgnite = elapsedSec - igniteStartedAtSec;
+
+        while (igniteRingsSpawned < 4 && sinceIgnite >= igniteRingsSpawned * 0.065) {
+          const idx = igniteRingsSpawned;
           ripples.push({
             x: cx,
             y: cy,
-            radius: 42 - idx * 8,
+            radius: 40,
             maxRadius: maxDiag,
-            speed: 8.2 - idx * 0.75,
-            alpha: 0.78 - idx * 0.11,
-            lineWidth: idx === 0 ? 2.8 : 1.6,
+            speed: 7.4 - idx * 0.8,
+            alpha: 0.72 - idx * 0.12,
+            lineWidth: idx === 0 ? 2.6 : 1.5,
             echo: idx % 2 === 0,
           });
-        });
+          igniteRingsSpawned += 1;
+        }
 
-        for (let i = 0; i < 74; i++) {
-          const angle = (Math.PI * 2 * i) / 74 + (Math.random() - 0.5) * 0.18;
-          const speed = 2.6 + Math.random() * 7.2;
-          particles.push({
-            x: cx + Math.cos(angle) * 18,
-            y: cy + Math.sin(angle) * 18,
-            vx: Math.cos(angle) * speed,
-            vy: Math.sin(angle) * speed - 0.9,
-            radius: 1.4 + Math.random() * 3.4,
-            alpha: 0.6 + Math.random() * 0.38,
-            hue: pickHue(),
-            life: 0,
-            maxLife: 78 + Math.random() * 58,
-            wobblePhase: Math.random() * Math.PI * 2,
-            wobbleSpeed: 0.05,
-          });
+        if (!burstFired) {
+          burstFired = true;
+          const burstCount = isNarrow() ? 36 : 56;
+          for (let i = 0; i < burstCount; i++) {
+            const angle = (Math.PI * 2 * i) / burstCount + (Math.random() - 0.5) * 0.16;
+            const speed = 2.4 + Math.random() * 6.4;
+            particles.push({
+              x: cx + Math.cos(angle) * 18,
+              y: cy + Math.sin(angle) * 18,
+              vx: Math.cos(angle) * speed,
+              vy: Math.sin(angle) * speed - 0.7,
+              radius: 1.3 + Math.random() * 2.8,
+              alpha: 0.55 + Math.random() * 0.36,
+              hue: pickHue(),
+              life: 0,
+              maxLife: 72 + Math.random() * 48,
+              wobblePhase: Math.random() * Math.PI * 2,
+              wobbleSpeed: 0.045,
+            });
+          }
         }
       }
 
-      // Effervescent stream during full-screen water surge
+      // Effervescent stream during wave surge
       if (currentPhase === 'flow' && !flowBubblesFired && !reducedMotionRef.current) {
         flowBubblesFired = true;
-        for (let i = 0; i < 48; i++) {
+        const streamCount = isNarrow() ? 22 : 34;
+        for (let i = 0; i < streamCount; i++) {
           particles.push({
             x: Math.random() * width,
-            y: height * (0.52 + Math.random() * 0.52),
-            vx: (Math.random() - 0.5) * 0.75,
-            vy: -(2.0 + Math.random() * 3.8),
-            radius: 1.4 + Math.random() * 3.8,
-            alpha: 0.32 + Math.random() * 0.5,
+            y: height * (0.55 + Math.random() * 0.45),
+            vx: (Math.random() - 0.5) * 0.65,
+            vy: -(1.9 + Math.random() * 3.2),
+            radius: 1.3 + Math.random() * 3.1,
+            alpha: 0.28 + Math.random() * 0.44,
             hue: pickHue(),
             life: 0,
-            maxLife: 115 + Math.random() * 85,
+            maxLife: 95 + Math.random() * 65,
             wobblePhase: Math.random() * Math.PI * 2,
-            wobbleSpeed: 0.042,
+            wobbleSpeed: 0.038,
           });
         }
       }
 
-      // Draw & update circular refraction ripples
+      // Update & draw ripples with smooth cubic fade
       for (let i = ripples.length - 1; i >= 0; i--) {
         const r = ripples[i];
-        r.radius += r.speed;
+        r.radius += r.speed * dt;
         const progress = r.radius / r.maxRadius;
         if (progress >= 1) {
           ripples.splice(i, 1);
           continue;
         }
-        const fade = Math.pow(1 - progress, 1.55);
+        const fade = Math.pow(1 - progress, 1.7);
         ctx.beginPath();
         ctx.arc(r.x, r.y, Math.max(1, r.radius), 0, Math.PI * 2);
         ctx.strokeStyle = `rgba(72, 202, 228, ${r.alpha * fade})`;
-        ctx.lineWidth = r.lineWidth * (1 - progress * 0.45);
+        ctx.lineWidth = Math.max(0.5, r.lineWidth * (1 - progress * 0.45));
         ctx.stroke();
 
-        if (r.echo && r.radius > 14) {
+        if (r.echo && r.radius > 16) {
           ctx.beginPath();
           ctx.arc(r.x, r.y, Math.max(1, r.radius - 10), 0, Math.PI * 2);
-          ctx.strokeStyle = `rgba(144, 224, 239, ${r.alpha * fade * 0.38})`;
+          ctx.strokeStyle = `rgba(144, 224, 239, ${r.alpha * fade * 0.34})`;
           ctx.lineWidth = 1;
           ctx.stroke();
         }
       }
 
-      // Spawn ambient bubbles
-      if (!reducedMotionRef.current && particles.length < 48 && Math.random() < 0.28) {
+      // Maintain gentle ambient bubbles
+      const maxAmbient = isNarrow() ? 32 : 44;
+      if (!reducedMotionRef.current && particles.length < maxAmbient && Math.random() < 0.22 * dt) {
         spawnAmbient(false);
       }
 
-      // Draw & update particles
+      // Update & draw particles (delta-time normalized)
+      const damping = Math.pow(0.96, dt);
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
-        p.life += 1;
-        p.wobblePhase += p.wobbleSpeed;
+        p.life += dt;
+        p.wobblePhase += p.wobbleSpeed * dt;
 
         if (currentPhase === 'ignite') {
-          p.vx *= 0.962;
-          p.vy = p.vy * 0.962 - 0.028;
+          p.vx *= damping;
+          p.vy = p.vy * damping - 0.024 * dt;
         }
 
-        p.x += p.vx + Math.sin(p.wobblePhase) * 0.3;
-        p.y += p.vy;
-
-        const progress = p.life / p.maxLife;
-        const fadeIn = Math.min(1, p.life / 18);
-        const fadeOut = Math.max(0, 1 - Math.pow(progress, 2.2));
-        const drawAlpha = p.alpha * fadeIn * fadeOut;
+        p.x += (p.vx + Math.sin(p.wobblePhase) * 0.28) * dt;
+        p.y += p.vy * dt;
 
         if (p.life >= p.maxLife || p.y < -24) {
           particles.splice(i, 1);
           continue;
         }
 
+        const progress = p.life / p.maxLife;
+        const fadeIn = Math.min(1, p.life / 16);
+        const fadeOut = Math.max(0, 1 - Math.pow(progress, 2));
+        const drawAlpha = p.alpha * fadeIn * fadeOut;
+
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
         ctx.fillStyle = getColor(p.hue, drawAlpha);
         ctx.fill();
-
-        if (!p.bokeh && p.radius > 2.2) {
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.radius * 2.25, 0, Math.PI * 2);
-          ctx.fillStyle = getColor(p.hue, drawAlpha * 0.16);
-          ctx.fill();
-        }
       }
 
       animId = window.requestAnimationFrame(render);
@@ -371,21 +395,52 @@ export const CinematicLaunch: React.FC<CinematicLaunchProps> = ({
     };
   }, []);
 
-  // Smooth loading percentage counter during reveal phase
+  // Zero-re-render GPU/DOM-ref loading progress animation during reveal phase
   useEffect(() => {
     if (phase !== 'reveal') return;
     let rafId = 0;
-    const duration = reducedMotionRef.current ? 300 : 1140;
+    let lastIntPct = -1;
+    const duration = reducedMotionRef.current ? 280 : 1020;
     const start = performance.now();
 
     const step = (now: number) => {
       const t = Math.min(1, (now - start) / duration);
-      const eased = 1 - Math.pow(1 - t, 3);
-      setLoadPct(Math.round(eased * 100));
+      // Smooth ease-out-quart curve
+      const eased = 1 - Math.pow(1 - t, 4);
+      const pct = eased * 100;
+
+      if (ringCircleRef.current) {
+        ringCircleRef.current.style.strokeDashoffset = String(
+          RING_CIRCUMFERENCE * (1 - eased)
+        );
+      }
+
+      if (beadRef.current) {
+        if (pct > 1.5 && pct < 99.5) {
+          const rad = (eased * 360 - 90) * (Math.PI / 180);
+          beadRef.current.setAttribute('cx', String(60 + RING_RADIUS * Math.cos(rad)));
+          beadRef.current.setAttribute('cy', String(60 + RING_RADIUS * Math.sin(rad)));
+          beadRef.current.style.opacity = '1';
+        } else {
+          beadRef.current.style.opacity = '0';
+        }
+      }
+
+      if (progressBarRef.current) {
+        progressBarRef.current.style.transform = `scaleX(${eased})`;
+      }
+
+      const rounded = Math.round(pct);
+      if (rounded !== lastIntPct && pctLabelRef.current) {
+        lastIntPct = rounded;
+        pctLabelRef.current.textContent = `${rounded}%`;
+      }
+
       if (t < 1) {
         rafId = window.requestAnimationFrame(step);
       }
     };
+
     rafId = window.requestAnimationFrame(step);
     return () => window.cancelAnimationFrame(rafId);
   }, [phase]);
@@ -401,79 +456,93 @@ export const CinematicLaunch: React.FC<CinematicLaunchProps> = ({
     triggeredRef.current = true;
     timersRef.current.forEach((id) => window.clearTimeout(id));
     timersRef.current = [];
+    onPrepareDashboard?.();
     setPhase('dissolve');
     onRevealDashboard();
     schedule(() => {
       onFinished();
-    }, 280);
-  }, [onFinished, onRevealDashboard, schedule]);
+    }, 300);
+  }, [onFinished, onPrepareDashboard, onRevealDashboard, schedule]);
 
   const handleIconTap = useCallback(() => {
-    // Prevent repeated taps from triggering overlapping animations
     if (triggeredRef.current || phaseRef.current !== 'idle') return;
     triggeredRef.current = true;
     setIsPressed(false);
     setTilt({ rx: 0, ry: 0, gx: 50, gy: 35 });
 
     if (reducedMotionRef.current) {
+      onPrepareDashboard?.();
       setPhase('reveal');
       schedule(() => {
         if (skippedRef.current) return;
         setPhase('dissolve');
         onRevealDashboard();
-      }, 650);
+      }, 520);
       schedule(() => {
         if (skippedRef.current) return;
         onFinished();
-      }, 1050);
+      }, 880);
       return;
     }
 
-    // Phase 1 (0s -> 0.58s): Icon blooms, releases shockwaves & particle burst
+    // Tight, fluid overlapping choreography (~2.6s total)
+    // Phase 1 (0ms): Droplet blooms & staggered shockwaves radiate
     setPhase('ignite');
 
-    // Phase 2 (0.58s -> 1.65s): Droplet expands into full-screen flowing water wave
+    // Phase 2 (380ms): Liquid lens expands smoothly into rising 3-tier ocean curtain
     schedule(() => {
       if (skippedRef.current) return;
       setPhase('flow');
-    }, 580);
+    }, 380);
 
-    // Phase 3 (1.65s -> 3.05s): Crest ring, wordmark, tagline & loading reveal
+    // Pre-mount dashboard silently behind the opaque ocean curtain (~840ms)
+    schedule(() => {
+      if (skippedRef.current) return;
+      onPrepareDashboard?.();
+    }, 840);
+
+    // Phase 3 (980ms): Hydro-ring crest, wordmark & zero-re-render loading progress
     schedule(() => {
       if (skippedRef.current) return;
       setPhase('reveal');
-    }, 1650);
+    }, 980);
 
-    // Phase 4 (3.05s -> 3.56s): Seamless dissolve into staggered dashboard
+    // Phase 4 (2140ms): Silky GPU opacity cross-fade into the pre-mounted dashboard
     schedule(() => {
       if (skippedRef.current) return;
       setPhase('dissolve');
       onRevealDashboard();
-    }, 3050);
+    }, 2140);
 
     schedule(() => {
       if (skippedRef.current) return;
       onFinished();
-    }, 3560);
-  }, [onFinished, onRevealDashboard, schedule]);
+    }, 2640);
+  }, [onFinished, onPrepareDashboard, onRevealDashboard, schedule]);
 
-  // Interactive 3D perspective tilt + live specular sheen tracking on idle
+  // Smooth pointer tilt on desktop (skipped during click animation)
   const handleStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (phase !== 'idle' || reducedMotionRef.current || !iconButtonRef.current) return;
+    if (
+      phase !== 'idle' ||
+      reducedMotionRef.current ||
+      e.pointerType !== 'mouse' ||
+      !iconButtonRef.current
+    ) {
+      return;
+    }
     const rect = iconButtonRef.current.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
     const dx = Math.max(-1, Math.min(1, (e.clientX - cx) / 180));
     const dy = Math.max(-1, Math.min(1, (e.clientY - cy) / 180));
     setTilt({
-      rx: -dy * 10,
-      ry: dx * 10,
-      gx: 50 + dx * 28,
-      gy: 35 + dy * 28,
+      rx: -dy * 9,
+      ry: dx * 9,
+      gx: 50 + dx * 26,
+      gy: 35 + dy * 26,
     });
   };
 
-  // Tapping anywhere outside the icon spawns subtle interactive water ripples
   const handleBackdropPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (phase !== 'idle' || reducedMotionRef.current) return;
     const target = e.target as HTMLElement;
@@ -485,14 +554,6 @@ export const CinematicLaunch: React.FC<CinematicLaunchProps> = ({
   const showWaterWave = phase === 'flow' || phase === 'reveal' || phase === 'dissolve';
   const showRevealBrand = phase === 'reveal' || phase === 'dissolve';
 
-  // Ring progress geometry for Phase 3 crest
-  const ringRadius = 50;
-  const ringCircumference = 2 * Math.PI * ringRadius;
-  const ringOffset = ringCircumference * (1 - loadPct / 100);
-  const beadAngleRad = ((loadPct / 100) * 360 - 90) * (Math.PI / 180);
-  const beadX = 60 + ringRadius * Math.cos(beadAngleRad);
-  const beadY = 60 + ringRadius * Math.sin(beadAngleRad);
-
   return (
     <motion.div
       role="dialog"
@@ -501,14 +562,14 @@ export const CinematicLaunch: React.FC<CinematicLaunchProps> = ({
       onPointerMove={handleStagePointerMove}
       onPointerDown={handleBackdropPointerDown}
       onPointerLeave={() => setTilt({ rx: 0, ry: 0, gx: 50, gy: 35 })}
-      initial={{ opacity: 1 }}
+      initial={{ opacity: 1, scale: 1 }}
       animate={
         phase === 'dissolve'
-          ? { opacity: 0, scale: 1.05, filter: 'blur(6px)' }
-          : { opacity: 1, scale: 1, filter: 'blur(0px)' }
+          ? { opacity: 0, scale: 1.035 }
+          : { opacity: 1, scale: 1 }
       }
-      transition={{ duration: skippedRef.current ? 0.26 : 0.52, ease: [0.16, 1, 0.3, 1] }}
-      className="fixed inset-0 z-[100] overflow-hidden select-none flex flex-col items-center justify-center bg-[#020B15]"
+      transition={{ duration: skippedRef.current ? 0.28 : 0.48, ease: FLUID_EASE }}
+      className="fixed inset-0 z-[100] overflow-hidden select-none flex flex-col items-center justify-center bg-[#020B15] will-change-[transform,opacity]"
     >
       {/* Deep Abyssal Ocean Radial Gradient */}
       <div
@@ -520,50 +581,49 @@ export const CinematicLaunch: React.FC<CinematicLaunchProps> = ({
         }}
       />
 
-      {/* Ambient Underwater Caustic Halo */}
+      {/* Ambient Underwater Caustic Halo (soft multi-stop gradient, zero blur filter repaint) */}
       <div
         aria-hidden="true"
-        className="absolute left-1/2 top-[46%] -translate-x-1/2 -translate-y-1/2 w-[380px] h-[380px] sm:w-[520px] sm:h-[520px] rounded-full pointer-events-none animate-caustic-breath"
+        className="absolute left-1/2 top-[46%] -translate-x-1/2 -translate-y-1/2 w-[420px] h-[420px] sm:w-[580px] sm:h-[580px] rounded-full pointer-events-none animate-caustic-breath"
         style={{
           background:
-            'radial-gradient(circle, rgba(0, 180, 216, 0.25) 0%, rgba(72, 202, 228, 0.09) 42%, transparent 72%)',
-          filter: 'blur(26px)',
+            'radial-gradient(circle, rgba(0, 180, 216, 0.24) 0%, rgba(72, 202, 228, 0.11) 30%, rgba(7, 59, 92, 0.04) 55%, transparent 72%)',
         }}
       />
 
-      {/* 60fps Canvas Water Particle, Ripple & Caustic Layer */}
+      {/* 60–120fps Delta-Time Canvas Particle & Ripple Layer */}
       <canvas
         ref={canvasRef}
         aria-hidden="true"
         className="absolute inset-0 pointer-events-none z-10"
       />
 
-      {/* Top Skip Control for Returning Users (>= 44px touch target) */}
+      {/* Top Skip Control (safe-area aware) */}
       <div className="absolute top-[max(1rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] sm:top-6 sm:right-6 z-50">
         <button
           type="button"
           onClick={handleSkip}
-          className="min-h-[44px] px-4 py-2 rounded-full bg-white/[0.07] hover:bg-white/[0.15] active:scale-95 border border-white/15 backdrop-blur-md text-xs sm:text-sm font-medium text-[#CBEAF8] hover:text-white inline-flex items-center gap-1 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#48CAE4]"
+          className="min-h-[44px] px-4 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.16] active:scale-95 border border-white/15 backdrop-blur-md text-xs sm:text-sm font-medium text-[#CBEAF8] hover:text-white inline-flex items-center gap-1 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#48CAE4]"
         >
           <span>{isReturningUser ? 'Skip Intro' : 'Skip'}</span>
           <ChevronRight className="w-4 h-4 opacity-80" />
         </button>
       </div>
 
-      {/* Expanding Liquid Droplet Core Lens (bridges icon tap into rising flood) */}
+      {/* Expanding Liquid Droplet Core Lens (GPU-scaled, capped for smooth compositing) */}
       <AnimatePresence>
         {phase === 'flow' && (
           <motion.div
             key="liquid-lens-morph"
             aria-hidden="true"
-            initial={{ scale: 0.28, opacity: 0.92 }}
-            animate={{ scale: 18, opacity: 0 }}
+            initial={{ scale: 0.35, opacity: 0.9 }}
+            animate={{ scale: 11.5, opacity: 0 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.96, ease: [0.22, 1, 0.36, 1] }}
-            className="absolute left-1/2 top-[46%] -translate-x-1/2 -translate-y-1/2 w-28 h-28 rounded-full pointer-events-none z-20"
+            transition={{ duration: 0.72, ease: FLUID_EASE }}
+            className="absolute left-1/2 top-[46%] -translate-x-1/2 -translate-y-1/2 w-32 h-32 rounded-full pointer-events-none z-20 will-change-[transform,opacity]"
             style={{
               background:
-                'radial-gradient(circle, rgba(144, 224, 239, 0.72) 0%, rgba(0, 180, 216, 0.44) 44%, rgba(7, 59, 92, 0.18) 76%, transparent 100%)',
+                'radial-gradient(circle, rgba(144, 224, 239, 0.65) 0%, rgba(0, 180, 216, 0.36) 42%, rgba(7, 59, 92, 0.14) 72%, transparent 100%)',
             }}
           />
         )}
@@ -575,10 +635,10 @@ export const CinematicLaunch: React.FC<CinematicLaunchProps> = ({
         initial={{ y: '108%' }}
         animate={showWaterWave ? { y: '-6%' } : { y: '108%' }}
         transition={{
-          duration: 1.06,
-          ease: [0.22, 1, 0.36, 1],
+          duration: 0.78,
+          ease: FLUID_EASE,
         }}
-        className="absolute inset-x-0 bottom-0 h-[120vh] pointer-events-none z-20"
+        className="absolute inset-x-0 bottom-0 h-[120vh] pointer-events-none z-20 will-change-transform"
       >
         {/* Translucent Cyan Crest Wave (Back Layer) */}
         <svg
@@ -609,7 +669,7 @@ export const CinematicLaunch: React.FC<CinematicLaunchProps> = ({
           className="relative w-full h-full"
           style={{
             background:
-              'linear-gradient(180deg, rgba(0, 128, 178, 0.94) 0%, rgba(7, 59, 92, 0.98) 26%, #042035 66%, #020D1A 100%)',
+              'linear-gradient(180deg, rgba(0, 128, 178, 0.96) 0%, rgba(7, 59, 92, 0.99) 24%, #042035 64%, #020D1A 100%)',
           }}
         >
           <div
@@ -623,13 +683,13 @@ export const CinematicLaunch: React.FC<CinematicLaunchProps> = ({
             className="absolute inset-0 opacity-50"
             style={{
               background:
-                'radial-gradient(ellipse at 50% 36%, rgba(72, 202, 228, 0.36) 0%, rgba(16, 185, 129, 0.14) 38%, transparent 72%)',
+                'radial-gradient(ellipse at 50% 36%, rgba(72, 202, 228, 0.34) 0%, rgba(16, 185, 129, 0.12) 38%, transparent 72%)',
             }}
           />
         </div>
       </motion.div>
 
-      {/* Center Interactive Stage: 3D-Tilting Glass Icon + Sloshing Droplet (idle -> ignite) */}
+      {/* Center Interactive Stage: 3D-Tilting Glass Icon + Sloshing Droplet (idle -> ignite -> flow) */}
       <AnimatePresence>
         {!showRevealBrand && (
           <motion.div
@@ -637,36 +697,38 @@ export const CinematicLaunch: React.FC<CinematicLaunchProps> = ({
             initial={{ opacity: 0, scale: 0.92 }}
             animate={
               phase === 'idle'
-                ? { opacity: 1, scale: 1 }
+                ? { opacity: 1, scale: 1, y: 0 }
                 : phase === 'ignite'
-                ? { opacity: 1, scale: 1.12 }
-                : { opacity: 0, scale: 1.32, y: 28 }
+                ? { opacity: 1, scale: 1.09, y: -4 }
+                : { opacity: 0, scale: 1.24, y: 20 }
             }
-            exit={{ opacity: 0, scale: 1.24 }}
-            transition={{ duration: phase === 'idle' ? 0.55 : 0.48, ease: [0.16, 1, 0.3, 1] }}
-            className="relative z-30 flex flex-col items-center text-center px-6 -mt-8"
+            exit={{ opacity: 0, scale: 1.22, y: 18 }}
+            transition={{
+              duration: phase === 'idle' ? 0.5 : phase === 'ignite' ? 0.38 : 0.42,
+              ease: FLUID_EASE,
+            }}
+            className="relative z-30 flex flex-col items-center text-center px-6 -mt-8 will-change-[transform,opacity]"
           >
-            {/* Volumetric Glow Aura behind Icon */}
+            {/* Volumetric Glow Aura behind Icon (pure soft radial gradient, no expensive blur filter) */}
             <div className="relative flex items-center justify-center" style={{ perspective: '760px' }}>
               <motion.div
                 aria-hidden="true"
                 animate={
                   phase === 'ignite'
-                    ? { scale: 1.7, opacity: 1 }
+                    ? { scale: 1.65, opacity: 1 }
                     : isPressed
-                    ? { scale: 0.92, opacity: 0.85 }
-                    : { scale: 1, opacity: 0.65 }
+                    ? { scale: 0.9, opacity: 0.85 }
+                    : { scale: 1, opacity: 0.72 }
                 }
-                transition={{ duration: 0.38 }}
-                className="absolute w-40 h-40 sm:w-48 sm:h-48 rounded-full pointer-events-none"
+                transition={{ duration: 0.34, ease: FLUID_EASE }}
+                className="absolute w-52 h-52 sm:w-64 sm:h-64 rounded-full pointer-events-none will-change-[transform,opacity]"
                 style={{
                   background:
-                    'radial-gradient(circle, rgba(72, 202, 228, 0.58) 0%, rgba(0, 180, 216, 0.22) 50%, transparent 76%)',
-                  filter: 'blur(20px)',
+                    'radial-gradient(circle, rgba(72, 202, 228, 0.52) 0%, rgba(0, 180, 216, 0.24) 36%, rgba(0, 180, 216, 0.06) 58%, transparent 74%)',
                 }}
               />
 
-              {/* Clickable App Icon Button with 3D Tilt & Specular Tracking */}
+              {/* Clickable App Icon Button (pure spring motion, no fighting CSS transform transition) */}
               <motion.button
                 ref={iconButtonRef}
                 type="button"
@@ -675,28 +737,34 @@ export const CinematicLaunch: React.FC<CinematicLaunchProps> = ({
                 onPointerDown={() => phase === 'idle' && setIsPressed(true)}
                 onPointerUp={() => setIsPressed(false)}
                 onPointerCancel={() => setIsPressed(false)}
-                whileHover={phase === 'idle' ? { scale: 1.04, y: -2 } : undefined}
-                whileTap={phase === 'idle' ? { scale: 0.94 } : undefined}
+                animate={
+                  phase === 'idle'
+                    ? {
+                        rotateX: tilt.rx,
+                        rotateY: tilt.ry,
+                        scale: isPressed ? 0.94 : 1,
+                      }
+                    : { rotateX: 0, rotateY: 0, scale: 1.04 }
+                }
+                whileHover={phase === 'idle' ? { scale: 1.045, y: -2 } : undefined}
+                whileTap={phase === 'idle' ? { scale: 0.93 } : undefined}
+                transition={{ type: 'spring', stiffness: 280, damping: 22, mass: 0.7 }}
                 aria-label="Launch AquaIntellect Smart Water Dashboard"
-                className="group relative w-30 h-30 sm:w-36 sm:h-36 rounded-[34px] sm:rounded-[38px] flex items-center justify-center cursor-pointer disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#90E0EF] focus-visible:ring-offset-4 focus-visible:ring-offset-[#020B15]"
+                className="group relative w-30 h-30 sm:w-36 sm:h-36 rounded-[34px] sm:rounded-[38px] flex items-center justify-center cursor-pointer disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#90E0EF] focus-visible:ring-offset-4 focus-visible:ring-offset-[#020B15] will-change-transform"
                 style={{
-                  transform:
-                    phase === 'idle'
-                      ? `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`
-                      : undefined,
-                  transition: 'transform 160ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 300ms ease',
                   background:
                     'linear-gradient(148deg, #0C5682 0%, #073B5C 40%, #032138 74%, #0082B3 100%)',
                   boxShadow:
                     phase === 'ignite'
-                      ? '0 0 68px rgba(72, 202, 228, 0.9), 0 22px 54px rgba(0, 180, 216, 0.6), inset 0 1.5px 2px rgba(255, 255, 255, 0.65)'
+                      ? '0 0 64px rgba(72, 202, 228, 0.88), 0 22px 50px rgba(0, 180, 216, 0.52), inset 0 1.5px 2px rgba(255, 255, 255, 0.65)'
                       : '0 0 42px rgba(0, 180, 216, 0.38), 0 24px 52px rgba(0, 0, 0, 0.65), inset 0 1.5px 2px rgba(255, 255, 255, 0.45)',
+                  transition: 'box-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1)',
                 }}
               >
                 {/* Live Specular Glass Reflection Layer */}
                 <span
                   aria-hidden="true"
-                  className="absolute inset-0 rounded-[34px] sm:rounded-[38px] pointer-events-none transition-opacity duration-200"
+                  className="absolute inset-0 rounded-[34px] sm:rounded-[38px] pointer-events-none"
                   style={{
                     border: '1.5px solid rgba(144, 224, 239, 0.42)',
                     background: `radial-gradient(circle at ${tilt.gx}% ${tilt.gy}%, rgba(255, 255, 255, 0.28) 0%, rgba(72, 202, 228, 0.08) 38%, transparent 68%)`,
@@ -712,15 +780,15 @@ export const CinematicLaunch: React.FC<CinematicLaunchProps> = ({
                 {/* Sculpted Glowing Water Droplet with Live Sloshing Liquid Inside */}
                 <motion.svg
                   viewBox="0 0 100 100"
-                  className="relative w-20 h-20 sm:w-24 sm:h-24 drop-shadow-[0_8px_22px_rgba(72,202,228,0.6)]"
+                  className="relative w-20 h-20 sm:w-24 sm:h-24 drop-shadow-[0_8px_18px_rgba(72,202,228,0.55)] will-change-transform"
                   fill="none"
                   aria-hidden="true"
                   animate={
                     phase === 'ignite'
-                      ? { scale: [1, 1.22, 0.96], y: [0, -4, 16] }
+                      ? { scale: [1, 1.18, 0.98], y: [0, -5, 10] }
                       : { scale: 1, y: 0 }
                   }
-                  transition={{ duration: 0.56, ease: [0.16, 1, 0.3, 1] }}
+                  transition={{ duration: 0.42, ease: FLUID_EASE }}
                 >
                   <defs>
                     <linearGradient id="dropShellStroke" x1="22" y1="10" x2="78" y2="88" gradientUnits="userSpaceOnUse">
@@ -743,14 +811,12 @@ export const CinematicLaunch: React.FC<CinematicLaunchProps> = ({
                     </clipPath>
                   </defs>
 
-                  {/* Outer ambient halo inside glass */}
                   <path
                     d="M50 10C50 10 22 40.2 22 59.4C22 74.864 34.536 87.4 50 87.4C65.464 87.4 78 74.864 78 59.4C78 40.2 50 10 50 10Z"
                     fill="#48CAE4"
                     fillOpacity="0.14"
                   />
 
-                  {/* Clipped Live Liquid Wave Inside Droplet */}
                   <g clipPath="url(#launchDropletClip)">
                     <rect x="20" y="10" width="60" height="80" fill="url(#dropInnerGlow)" />
                     <g transform="translate(0, 50)">
@@ -768,12 +834,10 @@ export const CinematicLaunch: React.FC<CinematicLaunchProps> = ({
                         />
                       </g>
                     </g>
-                    {/* Tiny rising micro-bubbles inside droplet */}
                     <circle cx="42" cy="76" r="1.4" fill="white" fillOpacity="0.65" className="animate-bubble-1" />
                     <circle cx="57" cy="78" r="1.1" fill="#90E0EF" fillOpacity="0.7" className="animate-bubble-2" />
                   </g>
 
-                  {/* Crisp Glass Droplet Outline */}
                   <path
                     d="M50 13C50 13 25 41.2 25 59.2C25 73.0071 36.1929 84.2 50 84.2C63.8071 84.2 75 73.0071 75 59.2C75 41.2 50 13 50 13Z"
                     stroke="url(#dropShellStroke)"
@@ -781,7 +845,6 @@ export const CinematicLaunch: React.FC<CinematicLaunchProps> = ({
                     strokeLinejoin="round"
                   />
 
-                  {/* Specular Curved Refraction Highlight */}
                   <path
                     d="M36 45C32.8 51.5 32.2 58.6 34.2 65.5"
                     stroke="white"
@@ -790,7 +853,6 @@ export const CinematicLaunch: React.FC<CinematicLaunchProps> = ({
                     strokeLinecap="round"
                   />
 
-                  {/* Precision IoT Telemetry Filament inside Droplet */}
                   <path
                     d="M50 35V54M50 54L59 62M50 54L41 61.5"
                     stroke="#E0FBFF"
@@ -807,8 +869,8 @@ export const CinematicLaunch: React.FC<CinematicLaunchProps> = ({
 
             {/* Clean Editorial Launch Callout */}
             <motion.div
-              animate={phase === 'idle' ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
-              transition={{ duration: 0.24 }}
+              animate={phase === 'idle' ? { opacity: 1, y: 0 } : { opacity: 0, y: 8 }}
+              transition={{ duration: 0.22, ease: FLUID_EASE }}
               className="mt-8 space-y-1.5"
             >
               <p className="font-display text-xl sm:text-2xl font-bold tracking-tight text-white">
@@ -822,22 +884,22 @@ export const CinematicLaunch: React.FC<CinematicLaunchProps> = ({
         )}
       </AnimatePresence>
 
-      {/* Phase 3: Bespoke Hydro-Ring Crest, Masked Wordmark & Tagline Reveal */}
+      {/* Phase 3: Bespoke Hydro-Ring Crest, Masked Wordmark & Zero-Re-Render Progress Reveal */}
       <AnimatePresence>
         {showRevealBrand && (
           <motion.div
             key="cinematic-brand-reveal"
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
+            initial={{ opacity: 0, y: 14, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.48, ease: [0.16, 1, 0.3, 1] }}
-            className="relative z-40 flex flex-col items-center text-center px-6 max-w-md w-full"
+            transition={{ duration: 0.44, ease: FLUID_EASE }}
+            className="relative z-40 flex flex-col items-center text-center px-6 max-w-md w-full will-change-[transform,opacity]"
           >
             {/* Orbiting SVG Hydro-Telemetry Ring around AquaIntellect Crest */}
             <motion.div
-              initial={{ scale: 0.82, opacity: 0 }}
+              initial={{ scale: 0.86, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              transition={{ duration: 0.46, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: 0.42, ease: FLUID_EASE }}
               className="relative w-[120px] h-[120px] flex items-center justify-center mb-5"
             >
               <svg
@@ -852,38 +914,35 @@ export const CinematicLaunch: React.FC<CinematicLaunchProps> = ({
                     <stop offset="100%" stopColor="#10B981" />
                   </linearGradient>
                 </defs>
-                {/* Faint track circle */}
                 <circle
                   cx="60"
                   cy="60"
-                  r={ringRadius}
+                  r={RING_RADIUS}
                   fill="none"
                   stroke="rgba(255, 255, 255, 0.14)"
                   strokeWidth="2.5"
                 />
-                {/* Progressive glowing hydro-ring */}
                 <circle
+                  ref={ringCircleRef}
                   cx="60"
                   cy="60"
-                  r={ringRadius}
+                  r={RING_RADIUS}
                   fill="none"
                   stroke="url(#hydroArcGrad)"
                   strokeWidth="3"
                   strokeLinecap="round"
-                  strokeDasharray={ringCircumference}
-                  strokeDashoffset={ringOffset}
+                  strokeDasharray={RING_CIRCUMFERENCE}
+                  strokeDashoffset={RING_CIRCUMFERENCE}
                   transform="rotate(-90 60 60)"
                 />
-                {/* Luminous orbiting bead */}
-                {loadPct > 2 && loadPct < 100 && (
-                  <circle
-                    cx={beadX}
-                    cy={beadY}
-                    r="3.8"
-                    fill="#E0FBFF"
-                    style={{ filter: 'drop-shadow(0 0 6px rgba(144,224,239,0.95))' }}
-                  />
-                )}
+                <circle
+                  ref={beadRef}
+                  cx={60}
+                  cy={60 - RING_RADIUS}
+                  r="3.8"
+                  fill="#E0FBFF"
+                  style={{ opacity: 0 }}
+                />
               </svg>
 
               {/* Central Glass Emblem with Light-Sweep Shimmer */}
@@ -934,7 +993,7 @@ export const CinematicLaunch: React.FC<CinematicLaunchProps> = ({
               <motion.h1
                 initial={{ y: '105%', opacity: 0 }}
                 animate={{ y: '0%', opacity: 1 }}
-                transition={{ duration: 0.52, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
+                transition={{ duration: 0.44, delay: 0.06, ease: FLUID_EASE }}
                 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-white"
               >
                 Aqua<span className="text-[#48CAE4]">Intellect</span>
@@ -943,35 +1002,38 @@ export const CinematicLaunch: React.FC<CinematicLaunchProps> = ({
 
             {/* Tagline Reveal */}
             <motion.p
-              initial={{ opacity: 0, y: 10 }}
+              initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45, delay: 0.26, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: 0.4, delay: 0.16, ease: FLUID_EASE }}
               className="mt-2.5 text-sm sm:text-base font-medium text-[#D2EFFA] tracking-wide"
             >
               Smarter Water. Sustainable Future.
             </motion.p>
 
-            {/* Minimalist Telemetry Synchronization Bar */}
+            {/* GPU-Scaled Progress Bar (zero React re-renders) */}
             <motion.div
-              initial={{ opacity: 0, y: 8 }}
+              initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.38, delay: 0.38, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: 0.36, delay: 0.24, ease: FLUID_EASE }}
               className="mt-7 w-56 sm:w-64"
             >
               <div className="h-[2.5px] w-full rounded-full bg-white/15 overflow-hidden">
                 <div
-                  className="h-full rounded-full transition-[width] duration-75"
+                  ref={progressBarRef}
+                  className="h-full w-full origin-left rounded-full will-change-transform"
                   style={{
-                    width: `${loadPct}%`,
+                    transform: 'scaleX(0)',
                     background:
                       'linear-gradient(90deg, #00B4D8 0%, #48CAE4 60%, #10B981 100%)',
-                    boxShadow: '0 0 12px rgba(72, 202, 228, 0.85)',
+                    boxShadow: '0 0 10px rgba(72, 202, 228, 0.75)',
                   }}
                 />
               </div>
               <div className="mt-2.5 flex items-center justify-between text-[11px] text-[#90C7E4]">
                 <span>Preparing live dashboard</span>
-                <span className="font-mono-nums font-semibold text-[#D2EFFA]">{loadPct}%</span>
+                <span ref={pctLabelRef} className="font-mono-nums font-semibold text-[#D2EFFA]">
+                  0%
+                </span>
               </div>
             </motion.div>
           </motion.div>

@@ -22,11 +22,21 @@ import { WaterQualityScreen } from './components/screens/WaterQualityScreen';
 
 const ScreenRouter: React.FC = () => {
   const { activeScreen, launchComplete, completeLaunch } = useAqua();
+  const [dashboardMounted, setDashboardMounted] = useState(false);
   const [showLaunchOverlay, setShowLaunchOverlay] = useState(true);
+
+  const handlePrepareDashboard = () => {
+    setDashboardMounted(true);
+  };
+
+  const handleRevealDashboard = () => {
+    setDashboardMounted(true);
+    completeLaunch();
+  };
 
   return (
     <>
-      {launchComplete && (
+      {(dashboardMounted || launchComplete) && (
         <AppShell>
           {activeScreen === 'dashboard' && <DashboardScreen />}
           {activeScreen === 'monitoring' && <MonitoringScreen />}
@@ -42,7 +52,8 @@ const ScreenRouter: React.FC = () => {
       )}
       {showLaunchOverlay && (
         <CinematicLaunch
-          onRevealDashboard={completeLaunch}
+          onPrepareDashboard={handlePrepareDashboard}
+          onRevealDashboard={handleRevealDashboard}
           onFinished={() => setShowLaunchOverlay(false)}
         />
       )}
