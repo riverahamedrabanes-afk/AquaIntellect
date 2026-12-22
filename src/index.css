@@ -13,6 +13,11 @@
     background-color: #F4F9FC;
     color: #102A43;
     -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  button, a {
+    touch-action: manipulation;
   }
 
   .dark body {

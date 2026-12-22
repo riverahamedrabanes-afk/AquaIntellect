@@ -281,7 +281,14 @@ export async function fetchOpenMeteoQuezonCity(): Promise<CachedWeatherPayload> 
   });
 
   const url = `https://api.open-meteo.com/v1/forecast?${params.toString()}`;
-  const response = await fetch(url, { signal: AbortSignal.timeout(9000) });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 9000);
+  let response: Response;
+  try {
+    response = await fetch(url, { signal: controller.signal });
+  } finally {
+    clearTimeout(timeoutId);
+  }
   if (!response.ok) {
     throw new Error(`Open-Meteo API returned HTTP ${response.status}`);
   }

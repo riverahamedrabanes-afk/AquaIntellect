@@ -539,7 +539,7 @@ export const CinematicLaunch: React.FC<CinematicLaunchProps> = ({
       />
 
       {/* Top Skip Control for Returning Users (>= 44px touch target) */}
-      <div className="absolute top-4 right-4 sm:top-6 sm:right-6 z-50">
+      <div className="absolute top-[max(1rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] sm:top-6 sm:right-6 z-50">
         <button
           type="button"
           onClick={handleSkip}
@@ -979,7 +979,7 @@ export const CinematicLaunch: React.FC<CinematicLaunchProps> = ({
       </AnimatePresence>
 
       {/* Quiet Campus Footer Attribution */}
-      <div className="absolute bottom-6 inset-x-0 text-center px-6 z-30 pointer-events-none">
+      <div className="absolute bottom-[max(1.5rem,env(safe-area-inset-bottom))] inset-x-0 text-center px-6 z-30 pointer-events-none">
         <p className="text-[11px] sm:text-xs text-[#7DB0CE]/80 tracking-wide">
           Quezon City University · Smart Rainwater &amp; Distribution Platform
         </p>

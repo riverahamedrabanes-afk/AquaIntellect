@@ -111,8 +111,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   return (
     <div className="min-h-screen flex flex-col bg-[#F4F9FC] dark:bg-[#061B2B] text-[#102A43] dark:text-[#F0F7FC] transition-colors duration-200">
       {/* Top App Header */}
-      <header className="no-print sticky top-0 z-40 h-14 bg-white/85 dark:bg-[#071F32]/90 backdrop-blur-md border-b border-slate-200/80 dark:border-[#1B3A54]">
-        <div className="max-w-7xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-4">
+      <header className="no-print sticky top-0 z-40 pt-[env(safe-area-inset-top)] bg-white/85 dark:bg-[#071F32]/90 backdrop-blur-md border-b border-slate-200/80 dark:border-[#1B3A54]">
+        <div className="max-w-7xl mx-auto h-14 px-3 sm:px-6 flex items-center justify-between gap-4">
           <button
             type="button"
             onClick={() => setActiveScreen('dashboard')}
@@ -300,7 +300,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
         {/* Scrollable Content Viewport */}
         <main
-          className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 pt-4 pb-24 lg:pb-10"
+          className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-10"
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
@@ -333,9 +333,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       {/* Fixed Bottom Navigation Bar (Mobile & Tablet < lg) */}
       <nav
         aria-label="Primary Mobile Navigation"
-        className="no-print lg:hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-white/92 dark:bg-[#071F32]/95 backdrop-blur-md border-t border-slate-200/85 dark:border-[#1B3A54] shadow-[0_-4px_20px_rgba(7,59,92,0.06)] dark:shadow-[0_-4px_24px_rgba(0,0,0,0.45)]"
+        className="no-print lg:hidden fixed bottom-0 left-0 right-0 z-40 pb-[env(safe-area-inset-bottom)] bg-white/92 dark:bg-[#071F32]/95 backdrop-blur-md border-t border-slate-200/85 dark:border-[#1B3A54] shadow-[0_-4px_20px_rgba(7,59,92,0.06)] dark:shadow-[0_-4px_24px_rgba(0,0,0,0.45)]"
       >
-        <div className="grid grid-cols-5 h-full max-w-lg mx-auto">
+        <div className="grid grid-cols-5 h-16 max-w-lg mx-auto">
           {PRIMARY_TABS.map((tab) => {
             const Icon = tab.Icon;
             const isActive = activeBottomTab === tab.id;
